@@ -11,8 +11,8 @@ import {
 import * as path from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { Action } from "../app/action";
-import { decodeFrame, type Display } from "../app/display";
+import type { Action } from "../app/contracts/action";
+import { decodeFrame, type Display } from "../app/contracts/display";
 import { frameQueue, smokeResult } from "./protocol";
 const root = app.getAppPath();
 const smoke = process.argv.includes("--smoke");
@@ -133,7 +133,7 @@ function start() {
     child = spawn(
       "bun",
       [
-        "app/backend.ts",
+        "app/backend/main.ts",
         ...(demo ? ["--demo"] : []),
         ...(smoke ? ["--smoke"] : []),
       ],

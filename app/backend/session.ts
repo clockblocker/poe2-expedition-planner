@@ -1,18 +1,25 @@
 import { Effect } from "effect";
-import type { Frame } from "./contract";
-import { defaultConfig, loadConfig, type Config } from "./config";
-import { demoBook, makeMarket, type Book } from "./market";
-import {
-  followRoute,
-  invalidatesRoute,
-  prepare,
-  type Grid,
-  type Model,
-  type Route,
-} from "./planner";
-import { key } from "./prices";
-import { makeSearch, type Solver } from "./search";
-import { visible, type Display } from "./screen";
+import { defaultConfig, type Config } from "../contracts/config";
+import type { Display } from "../contracts/display";
+import type { Frame } from "../contracts/frame";
+import { key } from "../market/prices";
+import { demoBook, makeMarket, type Book } from "../market/quotes";
+import { prepare, type Model } from "../planner/model";
+import { followRoute, invalidatesRoute } from "../planner/progress";
+import type { Grid, Route } from "../planner/solver";
+import { makeSearch, type Solver } from "../planner/worker/search";
+import { loadConfig } from "./platform/settings";
+
+export function visible(
+  frame: Pick<Frame, "active" | "view">,
+  rect: Display["bounds"] | null,
+): rect is Display["bounds"] {
+  return (
+    !!rect &&
+    frame.active &&
+    (frame.view.map_open || frame.view.camera.length === 16)
+  );
+}
 
 function blockedReason(model: Model, grid: Grid) {
   if (model.started) return "Placement in progress";

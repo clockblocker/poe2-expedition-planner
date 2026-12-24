@@ -1,5 +1,5 @@
 import { Schema as S } from "effect";
-import { ReadFrameSuccess } from "../build/wire";
+import { ReadFrameSuccess } from "../../build/wire";
 
 const frame = ReadFrameSuccess.fields;
 const point = frame.detonator;

@@ -1,4 +1,4 @@
-import type { ReadFrameSuccess } from "../build/wire";
+import type { ReadFrameSuccess } from "../../build/wire";
 
 // Keep app names independent of the generator's internal schema identifiers.
 export type Frame = typeof ReadFrameSuccess.Type;

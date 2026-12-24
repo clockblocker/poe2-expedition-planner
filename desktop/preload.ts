@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { Display, OverlayBridge } from "../app/display";
+import type { Display, OverlayBridge } from "../app/contracts/display";
 contextBridge.exposeInMainWorld("expedition", {
   listen: (callback) => {
     const receive = (_: unknown, frame: Display) => callback(frame);

@@ -1,8 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import { project, scene, type Scene } from "./screen";
-import type { OverlayBridge } from "./display";
-import type { Point } from "./contract";
+import type { OverlayBridge } from "../contracts/display";
+import type { Point } from "../contracts/frame";
 declare global {
   interface Window {
     expedition: OverlayBridge;

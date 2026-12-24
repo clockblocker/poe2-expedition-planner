@@ -14,11 +14,11 @@ import {
   Stdio,
   Stream,
 } from "effect";
-import { isAction, type Action } from "./action";
-import type { Display } from "./screen";
-import { makeFrameReader } from "./reader";
+import { isAction, type Action } from "../contracts/action";
+import type { Display } from "../contracts/display";
+import { makeFrameReader } from "./platform/reader";
 import { makeSession } from "./session";
-import { bounds, pressed } from "./windows";
+import { bounds, pressed } from "./platform/windows";
 
 const input = Effect.gen(function* () {
   const io = yield* Stdio.Stdio;

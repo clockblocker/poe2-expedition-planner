@@ -13,7 +13,7 @@ import {
   makeClient,
   type ExchangeOverview,
   type StashOverview,
-} from "../ninja/generated";
+} from "../../ninja/generated";
 import { key, type Prices } from "./prices";
 
 export interface Book {

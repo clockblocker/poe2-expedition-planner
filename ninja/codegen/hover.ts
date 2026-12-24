@@ -37,7 +37,7 @@ probe(
   "ninja/client.test.ts:client",
   "ninja/client.test.ts:exchange",
   "ninja/client.test.ts:stash",
-  "app/market.ts:overview",
+  "app/market/quotes.ts:overview",
 );
 for (const method of ["exchange", "stash"] as const) {
   probe(

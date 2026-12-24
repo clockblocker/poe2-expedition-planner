@@ -1,6 +1,6 @@
-import type { Station } from "./contract";
-import { catalog } from "../recipes/catalog";
-import type { Recipe, RuneName } from "../recipes/schema";
+import type { Station } from "../contracts/frame";
+import { catalog } from "../../recipes/catalog";
+import type { Recipe, RuneName } from "../../recipes/schema";
 
 export type Prices = Record<string, number>;
 export const key = (name: string) =>

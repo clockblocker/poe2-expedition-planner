@@ -1,4 +1,4 @@
-import { solve } from "./planner";
+import { solve } from "../solver";
 import type { SearchInput } from "./search";
 
 self.onmessage = ({ data }: MessageEvent<SearchInput>) => {

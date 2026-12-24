@@ -1,6 +1,6 @@
 # poe.ninja for Path of Exile 2
 
-Import from [generated.ts](generated.ts). The planner uses the same client in [market.ts](../app/market.ts).
+Import from [generated.ts](generated.ts). The planner uses the same client in [quotes.ts](../app/market/quotes.ts).
 
 ```ts
 import { Effect } from "effect";

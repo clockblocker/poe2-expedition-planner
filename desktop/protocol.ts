@@ -1,4 +1,4 @@
-import type { Display } from "../app/display";
+import type { Display } from "../app/contracts/display";
 
 // One frame in flight, plus the newest pending update. The renderer grants the
 // first slot after installing its listener and subsequent slots after a commit.

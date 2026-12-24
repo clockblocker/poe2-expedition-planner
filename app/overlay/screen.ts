@@ -1,6 +1,6 @@
-import type { Point, View } from "./contract";
-import type { Display } from "./display";
-export type { Display } from "./display";
+import type { Point, View } from "../contracts/frame";
+import type { Display } from "../contracts/display";
+
 const segments = 72;
 const ring = Array.from({ length: segments }, (_, i) => {
   const angle = (i * 2 * Math.PI) / segments;
@@ -85,15 +85,4 @@ export function project(
   const sy =
     h * (0.5 - (0.5 * (x * m[1] + y * m[5] + p.z * m[9] + m[13])) / cw);
   return Number.isFinite(sx) && Number.isFinite(sy) ? { x: sx, y: sy } : null;
-}
-
-export function visible(
-  frame: { active: boolean; view: View },
-  rect: Display["bounds"] | null,
-): rect is Display["bounds"] {
-  return (
-    !!rect &&
-    frame.active &&
-    (frame.view.map_open || frame.view.camera.length === 16)
-  );
 }

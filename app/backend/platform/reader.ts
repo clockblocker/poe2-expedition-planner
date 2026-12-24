@@ -1,7 +1,7 @@
 import { Clock, Data, Effect, Schedule } from "effect";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
-import { Api, makeMsgPackSerialization } from "../build/wire";
+import { Api, makeMsgPackSerialization } from "../../../build/wire";
 
 export const serialization = makeMsgPackSerialization({
   // Allow a 64 MiB grid plus the RPC envelope and encounter data.

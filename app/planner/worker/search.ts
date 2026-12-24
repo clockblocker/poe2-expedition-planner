@@ -1,6 +1,7 @@
 import { Data, Effect, FiberHandle, Ref } from "effect";
-import type { Config } from "./config";
-import { empty, type Grid, type Model, type Route } from "./planner";
+import type { Config } from "../../contracts/config";
+import type { Model } from "../model";
+import { empty, type Grid, type Route } from "../solver";
 
 export type SearchInput = { model: Model; grid: Grid; config: Config };
 export class SearchError extends Data.TaggedError("SearchError")<{
@@ -10,7 +11,7 @@ export class SearchError extends Data.TaggedError("SearchError")<{
 const runWorker = (input: SearchInput) =>
   Effect.acquireUseRelease(
     Effect.try({
-      try: () => new Worker(new URL("./worker.ts", import.meta.url).href),
+      try: () => new Worker(new URL("./main.ts", import.meta.url).href),
       catch: (cause) => new SearchError({ cause }),
     }),
     (worker) =>

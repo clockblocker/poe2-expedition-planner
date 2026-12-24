@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { Effect, Schema } from "effect";
-import { ReadFramePayload, ReadFrameSuccess } from "../build/wire";
+import { ReadFramePayload, ReadFrameSuccess } from "../../../build/wire";
 import { openReader, serialization } from "./reader";
 
 test("reflect-cpp Effect RPC sends the area grid once and view data independently", async () => {

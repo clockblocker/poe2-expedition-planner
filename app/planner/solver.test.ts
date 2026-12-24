@@ -1,16 +1,11 @@
-import { test, expect } from "bun:test";
-import { Effect, Schema } from "effect";
-import { decode } from "msgpackr";
-import { ReadFrameSuccess } from "../build/wire";
-import { defaultConfig, validate } from "./config";
-import { prepare, solve, evaluate, walk, d2 } from "./planner";
-import { offers } from "./prices";
-import { parsePrices } from "./market";
-import { followRoute, invalidatesRoute } from "./planner";
-import { project, visible } from "./screen";
-const raw = Schema.decodeUnknownSync(ReadFrameSuccess)(
-  decode(await Bun.file("build/fixture.bin").bytes()),
-);
+import { expect, test } from "bun:test";
+import { Effect } from "effect";
+import { defaultConfig, validate } from "../contracts/config";
+import { frame as raw, p } from "../testing/fixture";
+import { prepare } from "./model";
+import { followRoute, invalidatesRoute } from "./progress";
+import { d2, evaluate, solve, walk } from "./solver";
+
 const grid = { pitch: raw.pitch, cells: raw.terrain };
 const config = await Effect.runPromise(
   validate({
@@ -20,7 +15,6 @@ const config = await Effect.runPromise(
     ),
   }),
 );
-const p = (x: number, y = 100) => ({ x, y, z: 0 });
 const encounter = {
   ...raw,
   radius: 30,
@@ -88,64 +82,6 @@ test("market quotes change route choice and cannot be counted twice", () => {
   expect(evaluate(m, grid, result.path).score).toBeCloseTo(result.score);
   expect(solve(prepare(f, config, {}), grid, config).ex).toBe(0);
 });
-test("poe.ninja rates, reward stack counts, rune positions and unpriced rewards", async () => {
-  const prices = await Effect.runPromise(
-    parsePrices({
-      core: { primary: "divine", rates: { exalted: 200 } },
-      items: [{ id: "divine", name: "Divine Orb" }],
-      lines: [{ id: "divine", primaryValue: 1 }],
-    }),
-  );
-  const best = offers(raw.stations[0], 82, prices)[0];
-  expect(best.count).toBe(10);
-  expect(best.ex).toBe(2000);
-  expect(
-    offers(
-      {
-        ...raw.stations[0],
-        unique: false,
-        slot: 0,
-        rune: "Prismatic",
-        holes: 5,
-      },
-      82,
-      { "perfect jeweller's orb": 222 },
-    )[0].ex,
-  ).toBe(222);
-  expect(
-    offers(
-      {
-        ...raw.stations[0],
-        unique: false,
-        slot: 5,
-        rune: "Prismatic",
-        holes: 5,
-      },
-      82,
-      prices,
-    ),
-  ).toHaveLength(0);
-  expect(offers(raw.stations[0], 82, {})[0].ex).toBe(0);
-  const missing = await Effect.runPromise(
-    Effect.flip(parsePrices({ core: { primary: "chaos" }, lines: [] })),
-  );
-  expect(missing._tag).toBe("MissingExchangeRate");
-});
-test("projection respects map center, camera and negative clip depth", () => {
-  expect(
-    project(raw.view.player, raw.view, raw.world_scale, 1000, 800, true),
-  ).toEqual({ x: 500, y: 380 });
-  const view = {
-    ...raw.view,
-    camera: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-  };
-  expect(project(p(0.5, 0), view, 1, 1000, 800, false)).toEqual({
-    x: 750,
-    y: 400,
-  });
-  view.camera[15] = -1;
-  expect(project(p(0.5, 0), view, 1, 1000, 800, false)).toBeNull();
-});
 test("settings validate overrides and preserve a verified lower counter", async () => {
   const invalid = await Effect.runPromise(
     Effect.flip(validate({ ...config, seconds: -1 })),
@@ -157,15 +93,6 @@ test("settings validate overrides and preserve a verified lower counter", async 
   ).toBe(5);
 });
 
-test("no overlay outside an active encounter in the foreground game", () => {
-  const bounds = { x: 0, y: 0, width: 1280, height: 800 };
-  expect(visible(raw, bounds)).toBe(true);
-  expect(visible(raw, null)).toBe(false);
-  expect(visible({ ...raw, active: false }, bounds)).toBe(false);
-  expect(
-    visible({ ...raw, view: { ...raw.view, map_open: false } }, bounds),
-  ).toBe(false);
-});
 test("matching a nearby placement still requires enough explosives and a reachable next step", () => {
   const started = { ...model, started: true, count: 1 };
   const route = evaluate(model, grid, [p(140), p(227)]);

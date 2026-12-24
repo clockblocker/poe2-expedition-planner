@@ -16,7 +16,7 @@
     "ninja:hover": "bun ninja/codegen/hover.ts",
     "configure": "cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release",
     "native": "bun run configure && cmake --build build --parallel 4 && ctest --test-dir build --output-on-failure",
-    "ui": "bun build app/overlay.tsx --target=browser --outfile=build/overlay.js --minify",
+    "ui": "bun build app/overlay/main.tsx --target=browser --outfile=build/overlay.js --minify",
     "desktop": "bun build desktop/main.ts desktop/preload.ts --target=node --format=cjs --external=electron --external=msgpackr --outdir=build --entry-naming=[name].cjs",
     "build": "bun run native && bun run ui && bun run desktop && tsc --noEmit",
     "start": "bun desktop/launch.ts",

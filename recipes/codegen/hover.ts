@@ -30,7 +30,7 @@ const targets = [
   "recipes/catalog.ts:catalog",
   "recipes/catalog.ts:recipeById",
   "recipes/catalog.test.ts:jewel",
-  "app/prices.ts:offers",
+  "app/market/prices.ts:offers",
 ];
 // Computed property names have documentation at their use sites.
 const file = "recipes/catalog.test.ts";

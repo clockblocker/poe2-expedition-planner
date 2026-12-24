@@ -18,12 +18,14 @@
     },
     {
       "files": [
-        "app/reader.ts",
-        "app/backend.ts",
-        "app/market.ts",
+        "app/backend/platform/reader.ts",
+        "app/backend/main.ts",
+        "app/market/quotes.ts",
         "ninja/client.test.ts",
-        "app/config.ts",
-        "app/services.test.ts"
+        "app/backend/platform/settings.ts",
+        "app/backend/session.test.ts",
+        "app/market/quotes.test.ts",
+        "app/testing/files.ts"
       ],
       "rules": { "effecttsgo/unstable-api-usage": "off" }
     }

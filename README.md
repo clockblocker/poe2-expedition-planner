@@ -40,6 +40,8 @@ The first live launch copies the defaults in `data/settings.json` into `settings
 
 ## Architecture
 
+The [application guide](app/README.md) maps the TypeScript modules and traces a route from the native reader to the overlay.
+
 The [poe.ninja client](ninja/README.md) is generated from a checked-in snapshot of the public PoE2 economy reference. Run `bun run ninja:update` to refresh it or `bun run ninja:hover` to inspect types and category completions with TypeProbe.
 
 - C++ reads game state, camera, map, terrain, and raw encounter data. The types and `ReaderApi` procedure group in `contract/` define the wire contract.

@@ -1,5 +1,5 @@
-import { Effect, FileSystem, Schema as S } from "effect";
-import defaults from "../data/settings.json";
+import { Schema as S } from "effect";
+import defaults from "../../data/settings.json";
 const bounded = (low: number, high: number) =>
   S.Finite.check(S.isBetween({ minimum: low, maximum: high }));
 const distance = S.Union([S.Literal(0), bounded(2, 600)]);
@@ -16,7 +16,7 @@ const buff = S.Struct({
   multiply: bounded(0, 10),
   increase: bounded(0, 10),
 });
-const shape = S.Struct({
+export const Config = S.Struct({
   online: S.Boolean,
   league: S.String,
   prices: S.Record(S.String, bounded(0, 1e12)),
@@ -36,18 +36,6 @@ const shape = S.Struct({
   }),
 );
 
-export type Config = typeof shape.Type;
-export const validate = S.decodeUnknownEffect(shape);
+export type Config = typeof Config.Type;
+export const validate = S.decodeUnknownEffect(Config);
 export const defaultConfig: Config = defaults;
-const settings = S.fromJsonString(shape, { space: 2 });
-
-export const loadConfig = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = "settings.json";
-  if (!(yield* fs.exists(path))) {
-    const json = yield* S.encodeEffect(settings)(defaultConfig);
-    yield* fs.writeFileString(path, json, { flag: "wx" });
-    return defaultConfig;
-  }
-  return yield* S.decodeEffect(settings)(yield* fs.readFileString(path));
-});
