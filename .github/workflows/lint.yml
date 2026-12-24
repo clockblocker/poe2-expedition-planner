@@ -14,6 +14,8 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - run: bun run recipes:check
+      - run: bun test recipes
       - run: bun run ninja:check
       - run: bun test ninja
       - name: Check the published PoE2 reference for changes

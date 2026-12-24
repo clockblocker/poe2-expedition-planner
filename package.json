@@ -4,6 +4,12 @@
   "type": "module",
   "main": "desktop/main.cjs",
   "scripts": {
+    "recipes:generate": "bun recipes/codegen/generate.ts",
+    "recipes:check": "bun recipes/codegen/generate.ts --check",
+    "recipes:update": "bun recipes/codegen/generate.ts --update",
+    "recipes:verify": "bun recipes/codegen/generate.ts --verify",
+    "recipes:reflect": "cmake --build build --target recipe-bindings && tsc --noEmit --strict --skipLibCheck --module preserve --target esnext --resolveJsonModule contract/compare.ts && bun contract/compare.ts",
+    "recipes:hover": "bun recipes/codegen/hover.ts",
     "ninja:generate": "bun ninja/codegen/generate.ts",
     "ninja:update": "bun ninja/codegen/generate.ts --update",
     "ninja:check": "bun ninja/codegen/generate.ts --check",
@@ -15,9 +21,9 @@
     "start": "bun desktop/launch.ts",
     "demo": "bun desktop/launch.ts --demo",
     "smoke": "bun desktop/launch.ts --demo --smoke",
-    "test": "bun test app ninja",
-    "lint": "bun --bun run effect-tsgo oxlint --type-aware --deny-warnings app desktop/launch.ts ninja/codegen ninja/client.test.ts",
-    "e2e": "bun run ninja:check && bun run build && bun run lint && bun run test && bun run smoke"
+    "test": "bun test app ninja recipes",
+    "lint": "bun --bun run effect-tsgo oxlint --type-aware --deny-warnings app desktop/launch.ts ninja/codegen ninja/client.test.ts recipes",
+    "e2e": "bun run recipes:check && bun run ninja:check && bun run build && bun run lint && bun run test && bun run smoke"
   },
   "dependencies": {
     "@effect/platform-bun": "4.2.2",
@@ -34,6 +40,7 @@
     "@types/react-dom": "^19",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
+    "pathofexile-dat": "16.1.1",
     "prettier": "^3.6.2",
     "typescript": "^5.9.3"
   },

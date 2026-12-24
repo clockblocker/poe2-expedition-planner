@@ -1,19 +1,30 @@
 import type { Station } from "./contract";
-import db from "../data/expedition2_recipes.json";
+import { catalog } from "../recipes/catalog";
+import type { RuneName } from "../recipes/generated";
 
 export type Prices = Record<string, number>;
 export const key = (name: string) =>
   name.trim().toLowerCase().replaceAll("’", "'");
 
-export function offers(st: Station, level: number, prices: Prices) {
-  const index = Number(
-    Object.entries(db.runes).find(
-      ([, name]) => key(name) === key(st.rune),
-    )?.[0] ?? st.index,
-  );
+const runeIndex = new Map(
+  Object.entries(catalog.runes).map(([row, name]) => [key(name), Number(row)]),
+);
+
+export interface Offer {
+  /** Item name or the game's description for a random reward. */
+  readonly name: string;
+  readonly count: number;
+  /** Rune sequence in placement order. */
+  readonly runes: readonly RuneName[];
+  /** Stack value in Exalted Orbs. Unpriced rewards contribute zero. */
+  readonly ex: number;
+}
+
+export function offers(st: Station, level: number, prices: Prices): Offer[] {
+  const index = runeIndex.get(key(st.rune)) ?? st.index;
   if (!st.unique && (index < 0 || st.slot < 0 || st.slot >= st.holes))
     return [];
-  return db.recipes
+  return catalog.recipes
     .filter((r) => {
       if (
         r.size > st.holes ||
@@ -24,7 +35,7 @@ export function offers(st: Station, level: number, prices: Prices) {
       return (
         r.runeIdx[st.slot] === index &&
         (r.size === st.holes ||
-          db.runeWeights.some(
+          catalog.runeWeights.some(
             (w) =>
               w.rune === index &&
               w.pos === st.slot + 1 &&

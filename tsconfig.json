@@ -15,6 +15,7 @@
     "app/**/*.ts",
     "app/**/*.tsx",
     "ninja/**/*.ts",
+    "recipes/**/*.ts",
     "build/wire.ts"
   ]
 }
