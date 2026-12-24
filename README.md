@@ -42,7 +42,8 @@ The first live launch copies the defaults in `data/settings.json` into `settings
 - C++ reads game state, camera, map, terrain, and raw encounter data. The types and `ReaderApi` procedure group in `contract/` define the wire contract.
 - The generator and native MessagePack router share [reflect-cpp PR 419](https://github.com/clockblocker/reflect-cpp/pull/419) at `b0cf3b15836b41d9396566cf0339aa2f7ec91225`. With `.msgpack = true`, `generate_typescript` writes Effect schemas, the RPC group and a complete MessagePack serializer to `build/wire.ts`. The app derives its nested types from the generated success schema and sets a 72 MiB buffer limit for terrain and encounter data. Run `bun run native` after editing the C++ contract.
 - Bun connects Effect's RPC client to the reader through private child-process pipes. A full read refreshes the encounter and sends terrain once per area. Lightweight reads update the view between refreshes.
-- Bun owns pricing, interpretation of remnant modifiers, route validation, and beam search in a worker. Electron hosts the local React SVG overlay with node integration disabled. The renderer receives only display data.
+- The Bun backend runs one scoped Effect program. The session tracks encounter state. The market service reads cached prices, refreshes them every 15 minutes and retries after a minute offline. Switching leagues interrupts the old refresh. The search service runs the synchronous planner in a worker and terminates it when the search is cancelled or the session closes.
+- Electron hosts the local React SVG overlay with node integration disabled. The renderer receives only display data. The backend reserves stdout for JSON frames and sends diagnostics to stderr.
 - The original POE2Radar layout, Expedition rules and recipe catalog are retained under the repository's MIT license. The search implementation is new and may select different routes.
 
 ## Checks
@@ -51,4 +52,6 @@ The first live launch copies the defaults in `data/settings.json` into `settings
 bun run e2e
 ```
 
-This builds the native reader and bindings, type-checks the app, runs the tests and starts an offscreen React replay. Tests cover C++ to Effect RPC calls, integer bounds, binary terrain across split messages, pricing, scoring, hazards, visibility and projection. The replay checks the route and priced reward. These checks do not verify live game offsets or alignment.
+This builds the native reader and bindings, type-checks and lints the app, runs the tests and starts an offscreen React replay. Tests cover RPC framing, pricing and cache expiry, settings reloads, search cancellation, scoring, hazards, visibility and projection. The replay checks the route and priced reward. These checks do not verify live game offsets or alignment.
+
+Run `bun run lint` after generating the bindings for a faster check. CI runs type-aware Oxlint with the strict Effect preset and additional rules for side effects inside Effect programs. The platform adapters and their integration tests use Effect's unstable RPC, HTTP, filesystem and runtime APIs, so only those files opt out of the unstable API warning. Generated bindings are type-checked and excluded from lint.

@@ -21,6 +21,43 @@ function kind(marker: string) {
 function matches(patterns: readonly string[], mod: string) {
   return patterns.some((p) => mod.includes(p.toLowerCase()));
 }
+function modifiers(all: string[], rules: Config["rules"]) {
+  let mm = 1,
+    mi = 0,
+    cm = 1,
+    ci = 0,
+    dup = 1;
+  for (const m of all) {
+    if (m.includes("elitesduplicated")) {
+      dup *= 2;
+      continue;
+    }
+    if (
+      m.includes("downside") ||
+      (!m.includes("upside") && !m.includes("expeditionrelicmodifier"))
+    )
+      continue;
+    const r = rules.find(
+      (rule) =>
+        "multiply" in rule &&
+        (!rule.patterns.length || matches(rule.patterns, m)),
+    );
+    if (r && "multiply" in r) {
+      const chest = m.includes("chest"),
+        monster = m.includes("monster") || m.includes("elite");
+      if (monster || (!chest && r.monsters)) {
+        mm *= r.multiply;
+        mi += r.increase;
+      }
+      if (chest || (!monster && r.chests)) {
+        cm *= r.multiply;
+        ci += r.increase;
+      }
+    }
+  }
+  return { mm, mi, cm, ci, dup };
+}
+
 export function prepare(f: Frame, c: Config, prices: Prices) {
   const hazards: { p: Point; reason: string }[] = [];
   const buffs = f.relics.map(({ p, mods }) => {
@@ -30,41 +67,7 @@ export function prepare(f: Frame, c: Config, prices: Prices) {
     );
     if (danger || !mods.length)
       hazards.push({ p, reason: danger?.label ?? "Unresolved remnant" });
-    let mm = 1,
-      mi = 0,
-      cm = 1,
-      ci = 0,
-      dup = 1;
-    for (const m of all) {
-      if (m.includes("elitesduplicated")) {
-        dup *= 2;
-        continue;
-      }
-      if (
-        m.includes("downside") ||
-        (!m.includes("upside") && !m.includes("expeditionrelicmodifier"))
-      )
-        continue;
-      for (const r of c.rules) {
-        if (
-          !("multiply" in r) ||
-          (r.patterns.length && !matches(r.patterns, m))
-        )
-          continue;
-        const chest = m.includes("chest"),
-          monster = m.includes("monster") || m.includes("elite");
-        if (monster || (!chest && r.monsters)) {
-          mm *= r.multiply;
-          mi += r.increase;
-        }
-        if (chest || (!monster && r.chests)) {
-          cm *= r.multiply;
-          ci += r.increase;
-        }
-        break;
-      }
-    }
-    return { p, mm, mi, cm, ci, dup };
+    return { p, ...modifiers(all, c.rules) };
   });
   const targets = f.targets.flatMap(({ p, marker }) => {
     const type = kind(marker);
@@ -131,7 +134,17 @@ export function walk(g: Grid, x: number, y: number) {
     15
   );
 }
-function extend(m: Model, g: Grid, s: State, p: Point) {
+function targetValue(target: Model["targets"][number], state: State) {
+  const { type, value } = target;
+  if (type === "monolith") return value;
+  if (["runic", "boss", "cave", "normal"].includes(type)) {
+    const copies = type === "normal" ? 1 : state.dup;
+    return value * (state.mm * (1 + state.mi) * copies);
+  }
+  return value * (state.cm * (1 + state.ci));
+}
+
+function canPlace(m: Model, g: Grid, s: State, p: Point) {
   const prev = s.path.at(-1) ?? m.start,
     dist = d2(prev, p),
     r2 = m.radius ** 2;
@@ -141,13 +154,20 @@ function extend(m: Model, g: Grid, s: State, p: Point) {
     !walk(g, p.x, p.y) ||
     !walk(g, (prev.x + p.x) / 2, (prev.y + p.y) / 2)
   )
-    return;
-  if (Math.abs(m.start.x - p.x) <= 6 && Math.abs(m.start.y - p.y) <= 6) return;
+    return false;
+  if (Math.abs(m.start.x - p.x) <= 6 && Math.abs(m.start.y - p.y) <= 6)
+    return false;
   if (
     s.path.some((q) => d2(q, p) < 1) ||
     m.hazards.some((h) => d2(h.p, p) <= r2)
   )
-    return;
+    return false;
+  return true;
+}
+
+function extend(m: Model, g: Grid, s: State, p: Point) {
+  if (!canPlace(m, g, s, p)) return;
+  const r2 = m.radius ** 2;
   const n = { ...s, hit: s.hit.slice() };
   let nearest = d2(p, m.start),
     z = m.start.z;
@@ -177,14 +197,7 @@ function extend(m: Model, g: Grid, s: State, p: Point) {
       z = t.p.z;
     }
     if (s.hit[i]) continue;
-    const monster = ["runic", "boss", "cave", "normal"].includes(t.type);
-    const value =
-      t.value *
-      (t.type === "monolith"
-        ? 1
-        : monster
-          ? n.mm * (1 + n.mi) * (t.type === "normal" ? 1 : n.dup)
-          : n.cm * (1 + n.ci));
+    const value = targetValue(t, n);
     if (d > r2) {
       const distance = Math.sqrt(d);
       if (distance - m.radius <= m.range * (m.count - s.path.length - 1))
@@ -209,6 +222,65 @@ export function evaluate(m: Model, g: Grid, path: Point[]): Route {
   }
   return { path: s.path, score: s.score, ex: s.ex };
 }
+const byRank = (a: State, b: State) => b.rank - a.rank;
+function distinctRoutes(next: State[], limit: number) {
+  next.sort(byRank);
+  const beam: State[] = [];
+  const cells = new Set<string>();
+  for (const n of next) {
+    const p = n.path.at(-1)!,
+      key = Math.floor(p.x / 5) + ":" + Math.floor(p.y / 5);
+    if (cells.has(key)) continue;
+    cells.add(key);
+    beam.push(n);
+    if (beam.length >= limit) break;
+  }
+  return beam;
+}
+
+function expand(
+  m: Model,
+  g: Grid,
+  s: State,
+  deadline: number,
+  visit: (candidate: State) => void,
+) {
+  const prev = s.path.at(-1) ?? m.start,
+    seen = new Set<number>();
+  function tryPoint(x: number, y: number) {
+    x = Math.round(x);
+    y = Math.round(y);
+    const key = x + y * 2 * g.pitch;
+    if (seen.has(key) || !walk(g, x, y)) return;
+    seen.add(key);
+    const n = extend(m, g, s, { x, y, z: 0 });
+    if (!n) return;
+    visit(n);
+  }
+  function aim(q: Point) {
+    const d = Math.sqrt(d2(q, prev));
+    if (d < 1) return;
+    for (const reach of [d, Math.max(1, d - m.radius * 0.85)]) {
+      const k = Math.min(m.range - 0.8, reach) / d;
+      tryPoint(prev.x + (q.x - prev.x) * k, prev.y + (q.y - prev.y) * k);
+    }
+  }
+  for (let j = 0; j < m.targets.length; j++) {
+    if (performance.now() > deadline) return false;
+    if (!s.hit[j + m.buffs.length]) aim(m.targets[j].p);
+  }
+  for (let j = 0; j < m.buffs.length; j++) if (!s.hit[j]) aim(m.buffs[j].p);
+  for (let j = 0; j < 24; j++)
+    for (const extent of [0.45, 0.97]) {
+      const a = (j * Math.PI) / 12;
+      tryPoint(
+        prev.x + Math.cos(a) * extent * m.range,
+        prev.y + Math.sin(a) * extent * m.range,
+      );
+    }
+  return true;
+}
+
 // Bounded beam search. Preserve spatially distinct routes and allow empty
 // intermediate placements as stepping stones to distant valuable targets.
 export function solve(m: Model, g: Grid, c: Config): Route {
@@ -217,61 +289,21 @@ export function solve(m: Model, g: Grid, c: Config): Route {
   const end = performance.now() + c.seconds * 1000;
   let beam = [init(m)],
     best = empty();
-  const byRank = (a: State, b: State) => b.rank - a.rank;
   for (let i = 0; i < m.count && beam.length; i++) {
     const next: State[] = [];
+    function keep(n: State) {
+      if (n.score > best.score)
+        best = { score: n.score, path: n.path, ex: n.ex };
+      next.push(n);
+      if (next.length >= c.beam * 8) {
+        next.sort(byRank);
+        next.length = c.beam * 2;
+      }
+    }
     for (const s of beam) {
-      const prev = s.path.at(-1) ?? m.start,
-        seen = new Set<number>();
-      function tryPoint(x: number, y: number) {
-        x = Math.round(x);
-        y = Math.round(y);
-        const key = x + y * 2 * g.pitch;
-        if (seen.has(key) || !walk(g, x, y)) return;
-        seen.add(key);
-        const n = extend(m, g, s, { x, y, z: 0 });
-        if (!n) return;
-        if (n.score > best.score)
-          best = { score: n.score, path: n.path, ex: n.ex };
-        next.push(n);
-        if (next.length >= c.beam * 8) {
-          next.sort(byRank);
-          next.length = c.beam * 2;
-        }
-      }
-      function aim(q: Point) {
-        const d = Math.sqrt(d2(q, prev));
-        if (d < 1) return;
-        for (const reach of [d, Math.max(1, d - m.radius * 0.85)]) {
-          const k = Math.min(m.range - 0.8, reach) / d;
-          tryPoint(prev.x + (q.x - prev.x) * k, prev.y + (q.y - prev.y) * k);
-        }
-      }
-      for (let j = 0; j < m.targets.length; j++) {
-        if (performance.now() > end) return best;
-        if (!s.hit[j + m.buffs.length]) aim(m.targets[j].p);
-      }
-      for (let j = 0; j < m.buffs.length; j++) if (!s.hit[j]) aim(m.buffs[j].p);
-      for (let j = 0; j < 24; j++)
-        for (const extent of [0.45, 0.97]) {
-          const a = (j * Math.PI) / 12;
-          tryPoint(
-            prev.x + Math.cos(a) * extent * m.range,
-            prev.y + Math.sin(a) * extent * m.range,
-          );
-        }
+      if (!expand(m, g, s, end, keep)) return best;
     }
-    next.sort(byRank);
-    beam = [];
-    const cells = new Set<string>();
-    for (const n of next) {
-      const p = n.path.at(-1)!,
-        key = Math.floor(p.x / 5) + ":" + Math.floor(p.y / 5);
-      if (cells.has(key)) continue;
-      cells.add(key);
-      beam.push(n);
-      if (beam.length >= c.beam) break;
-    }
+    beam = distinctRoutes(next, c.beam);
   }
   return best;
 }

@@ -1,4 +1,4 @@
-import { Schema as S } from "effect";
+import { Effect, FileSystem, Schema as S } from "effect";
 import defaults from "../data/settings.json";
 const bounded = (low: number, high: number) =>
   S.Finite.check(S.isBetween({ minimum: low, maximum: high }));
@@ -27,18 +27,27 @@ const shape = S.Struct({
   beam: S.Int.check(S.isBetween({ minimum: 1, maximum: 200 })),
   weights: S.Record(S.String, bounded(0, 100000)),
   rules: S.Array(S.Union([hazard, buff])),
-});
+}).check(
+  S.makeFilter(({ weights }) => {
+    const missing = Object.keys(defaults.weights).find(
+      (name) => weights[name] === undefined,
+    );
+    return missing === undefined || "Missing weight " + missing;
+  }),
+);
+
 export type Config = typeof shape.Type;
-export function validate(data: unknown) {
-  const cfg = S.decodeUnknownSync(shape)(data);
-  for (const name of Object.keys(defaults.weights))
-    if (cfg.weights[name] === undefined) throw Error("Missing weight " + name);
-  return cfg;
-}
-export const defaultConfig = validate(defaults);
-export async function loadConfig() {
-  const file = Bun.file("settings.json");
-  if (!(await file.exists()))
-    await Bun.write(file, JSON.stringify(defaultConfig, null, 2));
-  return validate(await file.json());
-}
+export const validate = S.decodeUnknownEffect(shape);
+export const defaultConfig: Config = defaults;
+const settings = S.fromJsonString(shape, { space: 2 });
+
+export const loadConfig = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = "settings.json";
+  if (!(yield* fs.exists(path))) {
+    const json = yield* S.encodeEffect(settings)(defaultConfig);
+    yield* fs.writeFileString(path, json, { flag: "wx" });
+    return defaultConfig;
+  }
+  return yield* S.decodeEffect(settings)(yield* fs.readFileString(path));
+});

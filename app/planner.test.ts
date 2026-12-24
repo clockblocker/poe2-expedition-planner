@@ -1,22 +1,25 @@
 import { test, expect } from "bun:test";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { decode } from "msgpackr";
 import { ReadFrameSuccess } from "../build/wire";
 import { defaultConfig, validate } from "./config";
 import { prepare, solve, evaluate, walk, d2 } from "./planner";
-import { offers, parsePrices } from "./prices";
+import { offers } from "./prices";
+import { parsePrices } from "./market";
 import { invalidatesRoute } from "./planner";
 import { project, visible } from "./screen";
 const raw = Schema.decodeUnknownSync(ReadFrameSuccess)(
   decode(await Bun.file("build/fixture.bin").bytes()),
 );
 const grid = { pitch: raw.pitch, cells: raw.terrain };
-const config = validate({
-  ...defaultConfig,
-  rules: defaultConfig.rules.map((r) =>
-    r.key === "ImmunePhysical" ? { ...r, avoid: true } : r,
-  ),
-});
+const config = await Effect.runPromise(
+  validate({
+    ...defaultConfig,
+    rules: defaultConfig.rules.map((r) =>
+      r.key === "ImmunePhysical" ? { ...r, avoid: true } : r,
+    ),
+  }),
+);
 const p = (x: number, y = 100) => ({ x, y, z: 0 });
 const encounter = {
   ...raw,
@@ -85,12 +88,14 @@ test("market quotes change route choice and cannot be counted twice", () => {
   expect(evaluate(m, grid, result.path).score).toBeCloseTo(result.score);
   expect(solve(prepare(f, config, {}), grid, config).ex).toBe(0);
 });
-test("poe.ninja rates, reward stack counts, rune positions and unpriced rewards", () => {
-  const prices = parsePrices({
-    core: { primary: "divine", rates: { exalted: 200 } },
-    items: [{ id: "divine", name: "Divine Orb" }],
-    lines: [{ id: "divine", primaryValue: 1 }],
-  });
+test("poe.ninja rates, reward stack counts, rune positions and unpriced rewards", async () => {
+  const prices = await Effect.runPromise(
+    parsePrices({
+      core: { primary: "divine", rates: { exalted: 200 } },
+      items: [{ id: "divine", name: "Divine Orb" }],
+      lines: [{ id: "divine", primaryValue: 1 }],
+    }),
+  );
   const best = offers(raw.stations[0], 82, prices)[0];
   expect(best.count).toBe(10);
   expect(best.ex).toBe(2000);
@@ -121,9 +126,10 @@ test("poe.ninja rates, reward stack counts, rune positions and unpriced rewards"
     ),
   ).toHaveLength(0);
   expect(offers(raw.stations[0], 82, {})[0].ex).toBe(0);
-  expect(() =>
-    parsePrices({ core: { primary: "chaos" }, lines: [] }),
-  ).toThrow();
+  const missing = await Effect.runPromise(
+    Effect.flip(parsePrices({ core: { primary: "chaos" }, lines: [] })),
+  );
+  expect(missing._tag).toBe("MissingExchangeRate");
 });
 test("projection respects map center, camera and negative clip depth", () => {
   expect(
@@ -140,8 +146,11 @@ test("projection respects map center, camera and negative clip depth", () => {
   view.camera[15] = -1;
   expect(project(p(0.5, 0), view, 1, 1000, 800, false)).toBeNull();
 });
-test("settings validate overrides and preserve a verified lower counter", () => {
-  expect(() => validate({ ...config, seconds: -1 })).toThrow();
+test("settings validate overrides and preserve a verified lower counter", async () => {
+  const invalid = await Effect.runPromise(
+    Effect.flip(validate({ ...config, seconds: -1 })),
+  );
+  expect(invalid._tag).toBe("SchemaError");
   expect(prepare(raw, { ...config, explosives: 5 }, {}).count).toBe(3);
   expect(
     prepare({ ...raw, remaining: -1 }, { ...config, explosives: 5 }, {}).count,

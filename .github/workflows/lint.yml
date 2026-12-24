@@ -1,0 +1,22 @@
+name: TypeScript
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Generate the Effect RPC bindings
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++-14
+          cmake --build build --target bindings --parallel 2
+      - run: bun run tsc --noEmit
+      - run: bun run lint

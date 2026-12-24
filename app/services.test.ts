@@ -1,0 +1,223 @@
+import { expect, test } from "bun:test";
+import { Effect, FileSystem, Layer, Logger, Ref, Schema } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
+import { defaultConfig, loadConfig } from "./config";
+import { makeMarket, parsePrices } from "./market";
+import { makeSearch } from "./search";
+import { makeSession } from "./session";
+import { prepare } from "./planner";
+import { serialization } from "./reader";
+import { ReadFrameSuccess } from "../build/wire";
+
+const [fixture] = serialization
+  .makeUnsafe()
+  .decode(await Bun.file("build/fixture.bin").bytes());
+const frame = Schema.decodeUnknownSync(ReadFrameSuccess)(fixture);
+const json = Schema.fromJsonString(Schema.Unknown);
+const encode = Schema.encodeEffect(json);
+const rect = { x: 0, y: 0, width: 1280, height: 800 };
+
+function memoryFiles(files: Map<string, string>) {
+  return FileSystem.layerNoop({
+    exists: (path) => Effect.succeed(files.has(path)),
+    readFileString: (path) => Effect.succeed(files.get(path)!),
+    makeTempFileScoped: () => Effect.succeed("tmp"),
+    writeFileString: (path, text) =>
+      Effect.sync(() => {
+        files.set(path, text);
+      }),
+    rename: (from, to) =>
+      Effect.sync(() => {
+        files.set(to, files.get(from)!);
+        files.delete(from);
+      }),
+  });
+}
+
+const noNetwork = Layer.succeed(HttpClient.HttpClient)(
+  HttpClient.make(() => Effect.die("unexpected request")),
+);
+
+test("a new plan interrupts its predecessor, and closing the scope stops the last job", async () => {
+  const input = {
+    config: defaultConfig,
+    model: prepare(frame, defaultConfig, {}),
+    grid: { pitch: frame.pitch, cells: frame.terrain },
+  };
+  const stopped = await Effect.runPromise(
+    Effect.gen(function* () {
+      const count = yield* Ref.make(0);
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const search = yield* makeSearch(() =>
+            Effect.never.pipe(Effect.ensuring(Ref.update(count, (n) => n + 1))),
+          );
+          yield* search.start(input);
+          yield* Effect.yieldNow;
+          yield* search.start(input);
+          yield* Effect.yieldNow;
+          expect(yield* Ref.get(count)).toBe(1);
+          expect((yield* search.read).running).toBe(true);
+        }),
+      );
+      return yield* Ref.get(count);
+    }),
+  );
+  expect(stopped).toBe(2);
+});
+
+test("bad settings keep the current encounter, a reload uses the existing grid, and an area change discards it", async () => {
+  const files = new Map<string, string>();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      expect(yield* loadConfig).toEqual(defaultConfig);
+      expect(files.has("settings.json")).toBe(true);
+      const settings = { ...defaultConfig, online: false };
+      files.set("settings.json", yield* encode(settings));
+      const session = yield* makeSession(false);
+      yield* session.update(frame);
+      files.set("settings.json", "{");
+      expect(yield* session.reload).toBe(false);
+      expect((yield* session.display(frame, rect))?.status).toBe(
+        "Invalid settings",
+      );
+      files.set("settings.json", yield* encode({ ...settings, explosives: 1 }));
+      expect(yield* session.reload).toBe(true);
+      const next = { ...frame, terrain: new Uint8Array() };
+      yield* session.update(next);
+      const view = yield* session.display(next, rect);
+      expect(view?.remaining).toBe(1);
+      expect(view?.status).toBe("Ready");
+      const moved = { ...next, area: frame.area + 1 };
+      yield* session.update(moved);
+      expect((yield* session.display(moved, rect))?.status).toBe(
+        "Waiting for terrain",
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(memoryFiles(files), noNetwork, Logger.layer([])),
+      ),
+    ),
+  );
+});
+
+test("pricing respects the cache, retries after offline responses and merges partial results", async () => {
+  const file = "prices-cache.json";
+  const files = new Map([
+    [file, JSON.stringify({ league: "A", fetched: 1000, prices: { old: 3 } })],
+  ]);
+  let requests = 0;
+  let offline = true;
+  const client = HttpClient.make((request, url) => {
+    requests++;
+    const ok = !offline && url.searchParams.get("type") === "Currency";
+    const response = ok
+      ? Response.json({
+          core: { primary: "exalted" },
+          lines: [{ name: "New", primaryValue: 7 }],
+        })
+      : new Response(null, { status: 503 });
+    return Effect.succeed(HttpClientResponse.fromWeb(request, response));
+  });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1000);
+      const market = yield* makeMarket;
+      yield* market.select("A", true);
+      yield* TestClock.adjust("14 minutes");
+      expect((yield* market.read).status).toBe("Cached");
+      expect(requests).toBe(0);
+      yield* TestClock.adjust("1 minute");
+      expect((yield* market.read).status).toBe("Offline / cached");
+      expect(requests).toBe(13);
+      offline = false;
+      yield* TestClock.adjust("1 minute");
+      const book = yield* market.read;
+      expect(book.status).toBe("Partial");
+      expect(book.prices).toEqual({ old: 3, new: 7, "exalted orb": 1 });
+      expect(yield* Schema.decodeEffect(json)(files.get(file)!)).toMatchObject({
+        prices: book.prices,
+      });
+      expect(files.has("tmp")).toBe(false);
+      yield* market.select("B", false);
+      yield* TestClock.adjust("16 minutes");
+      expect(requests).toBe(26);
+      expect((yield* market.read).prices).toEqual({});
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(HttpClient.HttpClient)(client),
+          memoryFiles(files),
+          TestClock.layer(),
+        ),
+      ),
+    ),
+  );
+});
+
+test("switching leagues cancels in-flight requests before publishing new quotes", async () => {
+  let inFlight = 0;
+  const client = HttpClient.make((request, url) => {
+    if (url.searchParams.get("league") === "Old") {
+      return Effect.acquireUseRelease(
+        Effect.sync(() => {
+          inFlight++;
+        }),
+        () => Effect.never,
+        () =>
+          Effect.sync(() => {
+            inFlight--;
+          }),
+      );
+    }
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(
+        request,
+        Response.json({
+          core: { primary: "exalted" },
+          lines: [{ name: "New", primaryValue: 4 }],
+        }),
+      ),
+    );
+  });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const market = yield* makeMarket;
+      yield* market.select("Old", true);
+      yield* TestClock.adjust("1 second");
+      expect(inFlight).toBe(3);
+      yield* market.select("New", true);
+      expect(inFlight).toBe(0);
+      yield* TestClock.adjust("1 second");
+      expect(yield* market.read).toMatchObject({
+        league: "New",
+        status: "Live",
+        prices: { new: 4 },
+      });
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(HttpClient.HttpClient)(client),
+          memoryFiles(new Map()),
+          TestClock.layer(),
+        ),
+      ),
+    ),
+  );
+});
+
+test("price schemas reject non-finite numbers", async () => {
+  const error = await Effect.runPromise(
+    Effect.flip(
+      parsePrices({
+        core: { primary: "exalted" },
+        lines: [{ name: "Orb", primaryValue: Infinity }],
+      }),
+    ),
+  );
+  expect(error._tag).toBe("SchemaError");
+});

@@ -1,4 +1,4 @@
-import { Effect, Schedule } from "effect";
+import { Clock, Data, Effect, Schedule } from "effect";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 import { Api, makeMsgPackSerialization } from "../build/wire";
@@ -11,7 +11,7 @@ export const serialization = makeMsgPackSerialization({
 export const openReader = (demo: boolean) =>
   Effect.gen(function* () {
     const proc = yield* Effect.acquireRelease(
-      Effect.sync(() =>
+      Effect.try(() =>
         Bun.spawn(
           ["build/expedition-reader.exe", ...(demo ? ["--demo"] : [])],
           {
@@ -23,17 +23,21 @@ export const openReader = (demo: boolean) =>
         ),
       ),
       (p) =>
-        Effect.sync(() => {
-          p.stdin.end();
-          p.kill();
-        }),
+        Effect.tryPromise(async () => {
+          await p.stdin.end();
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logDebug("Reader stdin closed", error),
+          ),
+          Effect.ensuring(Effect.sync(() => p.kill())),
+        ),
     );
     const socket = yield* Socket.fromTransformStream(
       Effect.succeed({
         readable: proc.stdout,
         writable: new WritableStream<Uint8Array>({
           async write(bytes) {
-            proc.stdin.write(bytes);
+            await proc.stdin.write(bytes);
             await proc.stdin.flush();
           },
         }),
@@ -49,4 +53,25 @@ export const openReader = (demo: boolean) =>
     return yield* RpcClient.make(Api, { disableTracing: true }).pipe(
       Effect.provideService(RpcClient.Protocol, protocol),
     );
+  });
+
+class IncompatibleReader extends Data.TaggedError("IncompatibleReader")<{
+  version: number;
+}> {}
+
+export const makeFrameReader = (demo: boolean) =>
+  Effect.gen(function* () {
+    const api = yield* openReader(demo);
+    let next = 0;
+    return Effect.fnUntraced(function* (force: boolean) {
+      const refresh = force || (yield* Clock.currentTimeMillis) >= next;
+      const frame = yield* api.ReadFrame({ refresh });
+      if (frame.version !== 1)
+        return yield* new IncompatibleReader({ version: frame.version });
+      if (frame.updated) {
+        const interval = frame.pid || demo ? 250 : 2000;
+        next = (yield* Clock.currentTimeMillis) + interval;
+      }
+      return frame;
+    });
   });

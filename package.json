@@ -11,9 +11,11 @@
     "demo": "bun desktop/launch.ts --demo",
     "smoke": "bun desktop/launch.ts --demo --smoke",
     "test": "bun test app",
-    "e2e": "bun run build && bun run test && bun run smoke"
+    "lint": "bun --bun run effect-tsgo oxlint --type-aware --deny-warnings app desktop/launch.ts",
+    "e2e": "bun run build && bun run lint && bun run test && bun run smoke"
   },
   "dependencies": {
+    "@effect/platform-bun": "4.2.2",
     "effect": "^4.2.2",
     "electron": "45.8.2",
     "msgpackr": "^2.1.4",
@@ -21,11 +23,14 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@effect/tsgo": "0.79.0",
     "@types/bun": "latest",
-    "typescript": "^5.9.3",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "prettier": "^3.6.2"
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3"
   },
   "trustedDependencies": [
     "electron"

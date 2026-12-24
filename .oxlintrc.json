@@ -1,0 +1,26 @@
+{
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/strict.json"],
+  "plugins": ["typescript", "react", "unicorn", "oxc", "effecttsgo"],
+  "rules": {
+    "effecttsgo/global-fetch-in-effect": "error",
+    "effecttsgo/global-console-in-effect": "error",
+    "effecttsgo/global-date-in-effect": "error",
+    "effecttsgo/global-timers-in-effect": "error",
+    "effecttsgo/global-json-in-effect": "error",
+    "effecttsgo/promise-all-in-effect": "error",
+    "effecttsgo/promise-race-in-effect": "error",
+    "complexity": ["error", { "max": 21 }]
+  },
+  "overrides": [
+    {
+      "files": [
+        "app/reader.ts",
+        "app/backend.ts",
+        "app/market.ts",
+        "app/config.ts",
+        "app/services.test.ts"
+      ],
+      "rules": { "effecttsgo/unstable-api-usage": "off" }
+    }
+  ]
+}
