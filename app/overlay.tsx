@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import { project, type Display } from "./screen";
-import type { Point } from "../build/wire";
+import type { Point } from "./contract";
 declare global {
   interface Window {
     expedition: { listen: (fn: (d: Display) => void) => void };

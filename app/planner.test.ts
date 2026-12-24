@@ -1,13 +1,13 @@
 import { test, expect } from "bun:test";
 import { Schema } from "effect";
-import { decode } from "@msgpack/msgpack";
-import { Frame } from "../build/wire";
+import { decode } from "msgpackr";
+import { ReadFrameSuccess } from "../build/wire";
 import { defaultConfig, validate } from "./config";
 import { prepare, solve, evaluate, walk, d2 } from "./planner";
 import { offers, parsePrices } from "./prices";
 import { invalidatesRoute } from "./planner";
 import { project, visible } from "./screen";
-const raw = Schema.decodeUnknownSync(Frame)(
+const raw = Schema.decodeUnknownSync(ReadFrameSuccess)(
   decode(await Bun.file("build/fixture.bin").bytes()),
 );
 const grid = { pitch: raw.pitch, cells: raw.terrain };

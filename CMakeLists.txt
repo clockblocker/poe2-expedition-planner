@@ -5,19 +5,19 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(FetchContent)
 set(REFLECTCPP_NATIVE_MSGPACK ON CACHE BOOL "")
 set(REFLECTCPP_JSON ON CACHE BOOL "")
-# reflect-cpp PR 375 includes the Effect MessagePack router and field traversal.
+# PR 419 provides both the Effect TypeScript generator and the native MessagePack router.
 FetchContent_Declare(reflectcpp
- URL https://codeload.github.com/clockblocker/reflect-cpp/tar.gz/bb2c100ccf8be29d0f0da09a825b41f399d0ac60
- URL_HASH SHA256=d430b9b4f0f9910c9153cccc8b31729f265b20731adc614f1d0158d37d508193)
+ URL https://codeload.github.com/clockblocker/reflect-cpp/tar.gz/659f791f462855ac93daba0bbdb42df6feefc0da
+ URL_HASH SHA256=5435286be504f33a7e7c977d0ece2c8115a960377c55d1db2ed41ef979a21a09)
 FetchContent_MakeAvailable(reflectcpp)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 include_directories(contract engine)
 add_executable(wiregen contract/codegen.cpp)
-target_link_libraries(wiregen PRIVATE reflectcpp)
+target_link_libraries(wiregen PRIVATE reflectcpp::reflectcpp)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/wire.ts COMMAND wiregen ${CMAKE_BINARY_DIR}/wire.ts DEPENDS wiregen)
 add_custom_target(bindings ALL DEPENDS ${CMAKE_BINARY_DIR}/wire.ts)
 add_executable(expedition-reader engine/main.cpp engine/reader.cpp engine/pipe.cpp)
-target_link_libraries(expedition-reader PRIVATE reflectcpp)
+target_link_libraries(expedition-reader PRIVATE reflectcpp::reflectcpp)
 if(MINGW)
  target_link_options(expedition-reader PRIVATE -static)
  target_link_options(wiregen PRIVATE -static)

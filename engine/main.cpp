@@ -66,6 +66,8 @@ int main(int argc, char **argv) {
           reader.view(f);
         return f;
       });
+  if (!router.has_all<wire::ReaderApi>())
+    return 3;
   rfl::rpc::effect::msgpack::StreamDecoder decoder;
   std::byte bytes[4096];
   DWORD n;

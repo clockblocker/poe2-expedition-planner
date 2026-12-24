@@ -1,5 +1,5 @@
 import { Effect, Schema as S } from "effect";
-import type { Station } from "../build/wire";
+import type { Station } from "./contract";
 import db from "../data/expedition2_recipes.json";
 import { renameSync } from "node:fs";
 export type Prices = Record<string, number>;

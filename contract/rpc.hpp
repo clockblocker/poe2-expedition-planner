@@ -6,4 +6,5 @@ struct ReadOptions {
   bool refresh{};
 };
 using ReadFrame = rfl::rpc::Procedure<"ReadFrame", ReadOptions, Frame>;
+using ReaderApi = rfl::rpc::Group<ReadFrame>;
 } // namespace wire

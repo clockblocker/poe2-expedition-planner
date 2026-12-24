@@ -1,4 +1,4 @@
-import type { Frame, Point } from "../build/wire";
+import type { Frame, Point } from "./contract";
 import type { Config } from "./config";
 import { offers, type Prices } from "./prices";
 

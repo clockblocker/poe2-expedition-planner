@@ -39,17 +39,16 @@ The first live launch copies the defaults in `data/settings.json` into `settings
 
 ## Architecture
 
-- C++ reads game state, camera, map, terrain, and raw encounter data. The C++ structs and procedure in `contract/` define the wire contract. The build generates Effect schemas and a typed RPC group in `build/wire.ts`.
-- [reflect-cpp PR 375](https://github.com/clockblocker/reflect-cpp/pull/375) supplies the Effect MessagePack router. The build pins commit `bb2c100ccf8be29d0f0da09a825b41f399d0ac60`. Bun connects Effect's RPC client to the reader through private child-process pipes. A full read refreshes the encounter and sends terrain once per area. Lightweight reads update the view between refreshes.
+- C++ reads game state, camera, map, terrain, and raw encounter data. The types and `ReaderApi` procedure group in `contract/` define the wire contract.
+- The generator and native MessagePack router share [reflect-cpp PR 419](https://github.com/clockblocker/reflect-cpp/pull/419) at `659f791f462855ac93daba0bbdb42df6feefc0da`. The generator calls `generate_typescript` to write Effect schemas, the RPC group and the MessagePack serialization helper to `build/wire.ts`. Edit the C++ contract and run `bun run native` to regenerate the module. The app derives its nested types from the generated success schema.
+- Bun connects Effect's RPC client to the reader through private child-process pipes. A full read refreshes the encounter and sends terrain once per area. Lightweight reads update the view between refreshes.
 - Bun owns pricing, interpretation of remnant modifiers, route validation, and beam search in a worker. Electron hosts the local React SVG overlay with node integration disabled. The renderer receives only display data.
 - The original POE2Radar layout, Expedition rules and recipe catalog are retained under the repository's MIT license. The search implementation is new and may select different routes.
 
 ## Checks
 
 ```powershell
-bun run build
-bun run test
-bun run smoke
+bun run e2e
 ```
 
-The native build creates a fixture for offline tests. Tests exercise real C++ to Effect RPC calls, pricing, terrain, scoring, hazards, visibility and projection. The smoke check runs the React overlay offscreen and checks the route and priced reward. These checks do not verify live game offsets or alignment.
+This builds the native reader and bindings, type-checks the app, runs the tests and starts an offscreen React replay. Tests cover C++ to Effect RPC calls, integer bounds, binary terrain across split messages, pricing, scoring, hazards, visibility and projection. The replay checks the route and priced reward. These checks do not verify live game offsets or alignment.

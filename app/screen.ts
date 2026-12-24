@@ -1,4 +1,4 @@
-import type { Point, View } from "../build/wire";
+import type { Point, View } from "./contract";
 import type { Model, Route } from "./planner";
 export type Display = {
   bounds: { x: number; y: number; width: number; height: number } | null;

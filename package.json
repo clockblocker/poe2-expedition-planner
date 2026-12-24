@@ -10,14 +10,15 @@
     "start": "bun desktop/launch.ts",
     "demo": "bun desktop/launch.ts --demo",
     "smoke": "bun desktop/launch.ts --demo --smoke",
-    "test": "bun test app"
+    "test": "bun test app",
+    "e2e": "bun run build && bun run test && bun run smoke"
   },
   "dependencies": {
     "effect": "^4.2.2",
-    "@msgpack/msgpack": "^3.1.2",
+    "electron": "45.8.2",
+    "msgpackr": "^2.1.4",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "electron": "45.8.2"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@types/bun": "latest",
