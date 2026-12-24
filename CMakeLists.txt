@@ -7,8 +7,8 @@ set(REFLECTCPP_NATIVE_MSGPACK ON CACHE BOOL "")
 set(REFLECTCPP_JSON ON CACHE BOOL "")
 # PR 375 includes the standalone Effect generator and native MessagePack RPC.
 FetchContent_Declare(reflectcpp
- URL https://codeload.github.com/clockblocker/reflect-cpp/tar.gz/d2c20502a0857cb86169a7b9674b0548cc821413
- URL_HASH SHA256=3bd53211c035818470dabaea9e571b6628e652edc79559cd1177cf8944498cb9)
+ URL https://codeload.github.com/clockblocker/reflect-cpp/tar.gz/3568994814b66269712aa981c500047dc72b8865
+ URL_HASH SHA256=7ab227dd12816194832f59297179ef4b36df75b2a9ca317858299d00f5449da4)
 FetchContent_MakeAvailable(reflectcpp)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 include_directories(contract engine)
@@ -16,14 +16,9 @@ add_executable(wiregen contract/codegen.cpp)
 target_link_libraries(wiregen PRIVATE reflectcpp::reflectcpp)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/wire.ts COMMAND wiregen ${CMAKE_BINARY_DIR}/wire.ts DEPENDS wiregen)
 add_custom_target(bindings ALL DEPENDS ${CMAKE_BINARY_DIR}/wire.ts)
-# Opt-in comparison of reflect-cpp's standalone codec with the app catalog.
+# The catalog CLI validates the generated module before publishing it.
 add_executable(cataloggen EXCLUDE_FROM_ALL contract/catalog.cpp)
 target_link_libraries(cataloggen PRIVATE reflectcpp::reflectcpp)
-set(RECIPE_SNAPSHOT "${CMAKE_CURRENT_SOURCE_DIR}/data/expedition2_recipes.json")
-add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/recipes.ts"
-  COMMAND cataloggen "${RECIPE_SNAPSHOT}" "${CMAKE_BINARY_DIR}/recipes.ts"
-  DEPENDS cataloggen "${RECIPE_SNAPSHOT}" VERBATIM)
-add_custom_target(recipe-bindings DEPENDS "${CMAKE_BINARY_DIR}/recipes.ts")
 add_executable(expedition-reader engine/main.cpp engine/reader.cpp engine/pipe.cpp)
 target_link_libraries(expedition-reader PRIVATE reflectcpp::reflectcpp)
 if(MINGW)

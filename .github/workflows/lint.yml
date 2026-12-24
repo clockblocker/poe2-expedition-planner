@@ -14,6 +14,7 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=g++-14
       - run: bun run recipes:check
       - run: bun test recipes
       - run: bun run ninja:check
@@ -22,8 +23,6 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: bun run ninja:upstream
       - name: Generate the Effect RPC bindings
-        run: |
-          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++-14
-          cmake --build build --target bindings --parallel 2
+        run: cmake --build build --target bindings --parallel 2
       - run: bun run tsc --noEmit
       - run: bun run lint

@@ -1,10 +1,10 @@
 # Expedition recipe catalog
 
-The planner ships a [snapshot](../data/expedition2_recipes.json) and [generated TypeScript](generated.ts). Playing, building and testing require neither a game installation nor a download of game data.
+The planner ships a [snapshot](../data/expedition2_recipes.json) and [reflect-cpp bindings](generated.ts). Import the [validated schemas](schema.ts) to get both field checks and catalog rules. Playing, building and testing require neither a game installation nor a download of game data.
 
 ```ts
 import { Schema } from "effect";
-import { RecipeIds, RuneName, Runes } from "./recipes/generated";
+import { RecipeIds, RuneName, Runes } from "./recipes/schema";
 import { recipeById } from "./recipes/catalog";
 
 const recipe = recipeById(RecipeIds.Slot5PerfectJewellersOrb1);
@@ -12,11 +12,11 @@ const isRune = Schema.is(RuneName);
 const startsWithPrismatic = recipe?.runes[0] === Runes.Prismatic;
 ```
 
-Hover a recipe ID for its outcome, count, ordered rune sequence, level range and build-specific row. Hover a rune for its row and recipe count. The [schema definitions](schema.ts) document individual fields. Use IDs for lookup across updates because row numbers change. The planner still uses the minimum area level for partial matches. The snapshot also records the game's maximum level for inspection.
+Hover a recipe ID for its outcome, count, ordered rune sequence, level range and build-specific row. Hover a rune for its row and recipe count. The [C++ contract](../contract/catalog.cpp) supplies the field documentation. Use IDs for lookup across updates because row numbers change. The planner still uses the minimum area level for partial matches. The snapshot also records the game's maximum level for inspection.
 
 ## Updating after a patch
 
-Use the Steam folder containing `Bundles2`. Set `POE2_DIR` or pass the directory after the command for a non-default installation.
+Install the [native build tools](../README.md#build-and-run) first. The catalog commands and generator tests build `cataloggen` automatically. The first build downloads the pinned reflect-cpp archive. Use the Steam folder containing `Bundles2`. Set `POE2_DIR` or pass the directory after the command for a non-default installation.
 
 ```powershell
 bun run recipes:verify
@@ -25,19 +25,19 @@ bun run recipes:check
 bun test recipes
 ```
 
-- `recipes:verify` reads the four local game tables and compares both outputs without writing.
+- `recipes:verify` reads the four local game tables and compares both outputs without changing the checked-in files.
 - `recipes:update` validates the extracted rows and regenerates both files. Review the diff before committing them together. The snapshot records the Steam build ID when available and SHA-256 digests of the decompressed tables.
 - `recipes:generate` rebuilds TypeScript offline from the snapshot. Use it after changing the generator or hover text.
 - `recipes:check` validates the snapshot and compares generated output offline. CI runs this check and the recipe tests. Only `recipes:verify` detects changes to installed game data.
 - `recipes:hover` uses TypeProbe 5 on PATH to audit signatures and check completions. Set `TYPEPROBE_TS_EXE` to override the bundled TypeScript compiler.
 
-## Comparing reflect-cpp
+## Generation and validation
 
-After `bun run native`, run `bun run recipes:reflect` to build the optional [C++ catalog generator](../contract/catalog.cpp). It reads the same snapshot with reflect-cpp and writes a standalone Effect module to `build/recipes.ts`. The [comparison](../contract/compare.ts) type-checks the generated module, round-trips the snapshot, compares both sets of completion keys and checks field documentation and invalid inputs.
+The [Bun CLI](codegen/generate.ts) stages a candidate snapshot in a temporary build directory. The [C++ generator](../contract/catalog.cpp) reads the candidate, builds the documented recipe and rune enums, and calls reflect-cpp to emit all Effect schemas. Bun loads that fresh module so an update can introduce new IDs. It validates the candidate before writing either checked-in file. A SHA-256 comment ties the bindings to the entire snapshot, including values that do not appear in hover text.
 
-Run `bun run recipes:hover --reflect` with TypeProbe 5 to check generated member hovers and completions. It reports the standalone module's inferred type sizes. The normal `recipes:hover` command enforces the strict size check on the app module.
+The native reader and generated Effect schemas enforce the field validators declared in C++. These include levels from 1 through 100, positive counts and slot positions, nonempty collections and reward strings, the catalog version, the optional Steam build ID and table digest formats.
 
-The app keeps its named codecs and cross-field validation. At reflect-cpp revision `d2c20502`, the inline recipe enum expands into the inferred recipe and catalog types. The standalone codec checks the shape of the data but allows inconsistent rune counts, invalid rune references and inverted level ranges.
+The CLI and planner apply the same [Effect checks](rules.ts) for relationships between fields and rows. They verify recipe sizes, level ordering, slot positions, rewards, row order, unique names and IDs, and rune references. An error at `["recipes"][12]["runeIdx"][1]` identifies the second rune of recipe row 12.
 
 ## Source and layout
 

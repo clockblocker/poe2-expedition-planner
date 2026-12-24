@@ -13,6 +13,10 @@
   },
   "overrides": [
     {
+      "files": ["recipes/generated.ts"],
+      "rules": { "effecttsgo/schema-number": "off" }
+    },
+    {
       "files": [
         "app/reader.ts",
         "app/backend.ts",
