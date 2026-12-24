@@ -1,6 +1,6 @@
 import type { Station } from "./contract";
 import { catalog } from "../recipes/catalog";
-import type { RuneName } from "../recipes/schema";
+import type { Recipe, RuneName } from "../recipes/schema";
 
 export type Prices = Record<string, number>;
 export const key = (name: string) =>
@@ -9,6 +9,26 @@ export const key = (name: string) =>
 const runeIndex = new Map(
   Object.entries(catalog.runes).map(([row, name]) => [key(name), Number(row)]),
 );
+
+// Preserve table order for ties. A partial match is eligible at the earliest
+// minimum level of any weight for this rune, position and recipe size.
+const recipesBySlot = new Map<string, Recipe[]>();
+const partialLevels = new Map<string, number>();
+for (const recipe of catalog.recipes) {
+  for (const [slot, rune] of recipe.runeIdx.entries()) {
+    const id = rune + ":" + slot;
+    const rows = recipesBySlot.get(id) ?? [];
+    rows.push(recipe);
+    recipesBySlot.set(id, rows);
+  }
+}
+for (const weight of catalog.runeWeights) {
+  const id = weight.rune + ":" + (weight.pos - 1) + ":" + weight.size;
+  partialLevels.set(
+    id,
+    Math.min(partialLevels.get(id) ?? Infinity, weight.minLevel),
+  );
+}
 
 export interface Offer {
   /** Item name or the game's description for a random reward. */
@@ -24,25 +44,20 @@ export function offers(st: Station, level: number, prices: Prices): Offer[] {
   const index = runeIndex.get(key(st.rune)) ?? st.index;
   if (!st.unique && (index < 0 || st.slot < 0 || st.slot >= st.holes))
     return [];
-  return catalog.recipes
+  const id = index + ":" + st.slot;
+  const candidates = st.unique
+    ? catalog.recipes
+    : (recipesBySlot.get(id) ?? []);
+  return candidates
     .filter((r) => {
       if (
         r.size > st.holes ||
-        (level && r.maxLevel && (level < r.minLevel || level > r.maxLevel))
+        (level && (level < r.minLevel || level > r.maxLevel))
       )
         return false;
-      if (st.unique) return true;
-      return (
-        r.runeIdx[st.slot] === index &&
-        (r.size === st.holes ||
-          catalog.runeWeights.some(
-            (w) =>
-              w.rune === index &&
-              w.pos === st.slot + 1 &&
-              w.size === r.size &&
-              (!level || level >= w.minLevel),
-          ))
-      );
+      if (st.unique || r.size === st.holes) return true;
+      const minimum = partialLevels.get(id + ":" + r.size);
+      return minimum !== undefined && (!level || level >= minimum);
     })
     .map((r) => {
       const name = r.reward?.name || r.description;

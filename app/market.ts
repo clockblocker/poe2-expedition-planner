@@ -5,7 +5,6 @@ import {
   FiberHandle,
   FileSystem,
   Ref,
-  Schedule,
   Schema as S,
 } from "effect";
 import {
@@ -21,7 +20,6 @@ export interface Book {
   league: string;
   status: string;
   prices: Prices;
-  fetched: number;
 }
 const Price = S.Finite.check(S.isGreaterThanOrEqualTo(0));
 class MissingExchangeRate extends Data.TaggedError("MissingExchangeRate")<{
@@ -69,31 +67,47 @@ const stashTypes = [
   Stash.UniqueCharms,
 ];
 const file = "prices-cache.json";
+const refreshInterval = 15 * 60_000;
+const retryInterval = 60_000;
+const expireAfter = 60 * 60_000;
+const Batch = S.Struct({
+  fetched: S.Finite,
+  prices: S.Record(S.String, Price),
+});
+type Batch = typeof Batch.Type;
 const cache = S.fromJsonString(
-  S.Struct({
-    league: S.String,
-    fetched: S.Finite,
-    prices: S.Record(S.String, Price),
-  }),
+  S.Struct({ league: S.String, categories: S.Record(S.String, Batch) }),
 );
 const emptyBook = (league: string, status: string): Book => ({
   league,
   status,
   prices: {},
-  fetched: 0,
-});
-const cached = Effect.fn("cached")(function* (league: string) {
-  const fs = yield* FileSystem.FileSystem;
-  if (!(yield* fs.exists(file))) return emptyBook(league, "No prices");
-  const book = yield* S.decodeEffect(cache)(yield* fs.readFileString(file));
-  return book.league === league
-    ? { ...book, status: "Cached" }
-    : emptyBook(league, "No prices");
 });
 
-const save = Effect.fn("savePrices")(function* (book: Book) {
+const cached = Effect.fn("cached")(function* (league: string) {
   const fs = yield* FileSystem.FileSystem;
-  const text = yield* S.encodeEffect(cache)(book);
+  const batches = new Map<string, Batch>();
+  if (!(yield* fs.exists(file))) return batches;
+  const saved = yield* S.decodeEffect(cache)(yield* fs.readFileString(file));
+  if (saved.league !== league) return batches;
+  const now = yield* Clock.currentTimeMillis;
+  for (const type of [...exchangeTypes, ...stashTypes]) {
+    const batch = saved.categories[type];
+    if (batch && batch.fetched <= now && now - batch.fetched < expireAfter)
+      batches.set(type, batch);
+  }
+  return batches;
+});
+
+const save = Effect.fn("savePrices")(function* (
+  league: string,
+  batches: Map<string, Batch>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* S.encodeEffect(cache)({
+    league,
+    categories: Object.fromEntries(batches),
+  });
   const tmp = yield* fs.makeTempFileScoped({
     directory: ".",
     prefix: "prices-cache-",
@@ -102,9 +116,34 @@ const save = Effect.fn("savePrices")(function* (book: Book) {
   yield* fs.rename(tmp, file);
 });
 
-const refresh = Effect.fn("refreshPrices")(function* (old: Book) {
+function snapshot(
+  league: string,
+  batches: Map<string, Batch>,
+  status: string,
+): Book {
+  // For duplicate item names, fresher quotes take precedence.
+  const sorted = [...batches.values()].sort((a, b) => a.fetched - b.fetched);
+  const prices: Prices = {};
+  for (const batch of sorted) Object.assign(prices, batch.prices);
+  if (sorted.length) prices["exalted orb"] = 1;
+  return { league, status, prices };
+}
+
+const poll = Effect.fn("pollPrices")(function* (
+  league: string,
+  current: Ref.Ref<Book>,
+) {
+  const batches = yield* cached(league).pipe(
+    Effect.tapError((error) =>
+      Effect.logWarning("Ignoring unreadable price cache", error),
+    ),
+    Effect.orElseSucceed(() => new Map<string, Batch>()),
+  );
+  yield* Ref.set(
+    current,
+    snapshot(league, batches, batches.size ? "Cached" : "No prices"),
+  );
   const client = yield* makeClient();
-  const { league } = old;
   const requests = [
     ...exchangeTypes.map((type) => ({
       type,
@@ -115,62 +154,62 @@ const refresh = Effect.fn("refreshPrices")(function* (old: Book) {
       request: client.stash({ league, type }),
     })),
   ];
-  const batches = yield* Effect.forEach(
-    requests,
-    ({ type, request }) =>
-      Effect.flatMap(request, parsePrices).pipe(
-        Effect.timeout("9 seconds"),
-        Effect.tapError((error) =>
-          Effect.logDebug("Price request failed", type, error),
+  const due = new Map<string, number>();
+  for (const [type, batch] of batches)
+    due.set(type, batch.fetched + refreshInterval);
+  for (;;) {
+    const now = yield* Clock.currentTimeMillis;
+    const pending = requests.filter(({ type }) => (due.get(type) ?? 0) <= now);
+    const results = yield* Effect.forEach(
+      pending,
+      ({ type, request }) =>
+        Effect.flatMap(request, parsePrices).pipe(
+          Effect.timeout("9 seconds"),
+          Effect.tapError((error) =>
+            Effect.logDebug("Price request failed", type, error),
+          ),
+          Effect.orElseSucceed(() => undefined),
         ),
-        Effect.orElseSucceed((): Prices => ({})),
-      ),
-    { concurrency: 3 },
-  );
-  const good = batches.filter((batch) => Object.keys(batch).length > 0);
-  if (!good.length)
-    return { ...old, status: old.fetched ? "Offline / cached" : "Offline" };
-  const partial = good.length !== requests.length;
-  const prices: Prices = Object.assign({}, partial ? old.prices : {}, ...good, {
-    "exalted orb": 1,
-  });
-  const book = {
-    league: old.league,
-    prices,
-    fetched: yield* Clock.currentTimeMillis,
-    status: partial ? "Partial" : "Live",
-  };
-  yield* Effect.scoped(save(book)).pipe(
-    Effect.catch((error) => Effect.logWarning("Cannot save prices", error)),
-  );
-  return book;
-});
-
-const maxAge = 15 * 60 * 1000;
-const cadence: Schedule.Schedule<number, number> = Schedule.forever;
-const poll = Effect.fn("pollPrices")(function* (
-  league: string,
-  current: Ref.Ref<Book>,
-) {
-  const initial = yield* cached(league).pipe(
-    Effect.tapError((error) =>
-      Effect.logWarning("Ignoring unreadable price cache", error),
-    ),
-    Effect.orElseSucceed(() => emptyBook(league, "No prices")),
-  );
-  yield* Ref.set(current, initial);
-  const age = (yield* Clock.currentTimeMillis) - initial.fetched;
-  if (initial.fetched && age >= 0 && age < maxAge)
-    yield* Effect.sleep(maxAge - age);
-  const update = Ref.get(current).pipe(
-    Effect.flatMap(refresh),
-    Effect.tap((book) => Ref.set(current, book)),
-    Effect.map((book) => (book.status.startsWith("Offline") ? 60_000 : maxAge)),
-  );
-  yield* Effect.repeat(
-    update,
-    Schedule.addDelay(cadence, ({ input }) => Effect.succeed(input)),
-  );
+      { concurrency: 3 },
+    );
+    const fetched = yield* Clock.currentTimeMillis;
+    let changed = false;
+    for (const [i, prices] of results.entries()) {
+      const { type } = pending[i];
+      due.set(type, fetched + (prices ? refreshInterval : retryInterval));
+      if (prices) {
+        batches.set(type, { fetched, prices });
+        changed = true;
+      }
+    }
+    const beforeExpiry = batches.size;
+    for (const [type, batch] of batches) {
+      if (fetched - batch.fetched >= expireAfter) batches.delete(type);
+    }
+    if (pending.length || batches.size !== beforeExpiry) {
+      const fresh = [...batches.values()].filter(
+        (b) => fetched - b.fetched < refreshInterval,
+      );
+      const status =
+        fresh.length === requests.length
+          ? "Live"
+          : fresh.length
+            ? "Partial"
+            : batches.size
+              ? "Offline / cached"
+              : "Offline";
+      yield* Ref.set(current, snapshot(league, batches, status));
+    }
+    if (changed)
+      yield* Effect.scoped(save(league, batches)).pipe(
+        Effect.catch((error) => Effect.logWarning("Cannot save prices", error)),
+      );
+    const wake = Math.min(
+      ...due.values(),
+      ...[...batches.values()].map((b) => b.fetched + expireAfter),
+    );
+    yield* Effect.sleep(Math.max(0, wake - (yield* Clock.currentTimeMillis)));
+  }
 });
 
 export const makeMarket = Effect.gen(function* () {
@@ -202,5 +241,4 @@ export const demoBook: Book = {
   league: "Demo",
   status: "Sample prices",
   prices: { "perfect jeweller's orb": 222, "divine orb": 15 },
-  fetched: 0,
 };

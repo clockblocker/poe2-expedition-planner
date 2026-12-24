@@ -106,19 +106,25 @@ test("bad settings keep the current encounter, a reload uses the existing grid, 
 
 test("pricing respects the cache, retries after offline responses and merges partial results", async () => {
   const file = "prices-cache.json";
-  const files = new Map([
-    [file, JSON.stringify({ league: "A", fetched: 1000, prices: { old: 3 } })],
-  ]);
+  const files = new Map<string, string>();
   let requests = 0;
-  let offline = true;
+  let phase = "seed";
   const client = HttpClient.make((request, url) => {
     requests++;
-    const ok = !offline && url.searchParams.get("type") === "Currency";
+    const type = url.searchParams.get("type");
+    const ok = phase === "seed" || (phase !== "offline" && type === "Currency");
+    const name =
+      phase === "seed" ? (type === "Currency" ? "removed" : "old") : "new";
+    const primaryValue = phase === "seed" ? 3 : 7;
     const response = ok
       ? Response.json({
           core: { primary: "exalted" },
-          items: [{ id: "new", name: "New" }],
-          lines: [{ id: "new", primaryValue: 7 }],
+          ...(url.pathname.includes("/exchange/")
+            ? {
+                items: [{ id: name, name }],
+                lines: phase === "empty" ? [] : [{ id: name, primaryValue }],
+              }
+            : { lines: [{ id: 1, name, primaryValue }] }),
         })
       : new Response(null, { status: 503 });
     return Effect.succeed(HttpClientResponse.fromWeb(request, response));
@@ -128,24 +134,46 @@ test("pricing respects the cache, retries after offline responses and merges par
       yield* TestClock.setTime(1000);
       const market = yield* makeMarket;
       yield* market.select("A", true);
+      yield* TestClock.adjust("1 second");
+      expect((yield* market.read).status).toBe("Live");
+      expect(requests).toBe(13);
+      yield* market.reset;
+      requests = 0;
+      phase = "offline";
+      yield* market.select("A", true);
       yield* TestClock.adjust("14 minutes");
       expect((yield* market.read).status).toBe("Cached");
       expect(requests).toBe(0);
       yield* TestClock.adjust("1 minute");
       expect((yield* market.read).status).toBe("Offline / cached");
       expect(requests).toBe(13);
-      offline = false;
+      phase = "partial";
       yield* TestClock.adjust("1 minute");
       const book = yield* market.read;
       expect(book.status).toBe("Partial");
       expect(book.prices).toEqual({ old: 3, new: 7, "exalted orb": 1 });
       expect(yield* Schema.decodeEffect(json)(files.get(file)!)).toMatchObject({
-        prices: book.prices,
+        categories: {
+          Currency: { prices: { new: 7 }, fetched: 961000 },
+          Runes: { fetched: 1000 },
+        },
       });
       expect(files.has("tmp")).toBe(false);
+      expect(requests).toBe(26);
+      yield* market.reset;
+      yield* market.select("A", true);
+      yield* TestClock.adjust("1 second");
+      expect((yield* market.read).prices).toEqual(book.prices);
+      expect(requests).toBe(38); // Only the 12 failed categories are due again.
+      yield* TestClock.adjust("44 minutes");
+      expect((yield* market.read).prices).toEqual({ new: 7, "exalted orb": 1 });
+      phase = "empty";
+      yield* TestClock.adjust("1 minute");
+      expect((yield* market.read).prices.new).toBeUndefined();
+      const before = requests;
       yield* market.select("B", false);
       yield* TestClock.adjust("16 minutes");
-      expect(requests).toBe(26);
+      expect(requests).toBe(before);
       expect((yield* market.read).prices).toEqual({});
     }).pipe(
       Effect.scoped,
