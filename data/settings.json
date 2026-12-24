@@ -1,0 +1,347 @@
+{
+  "league": "",
+  "online": true,
+  "prices": {},
+  "explosives": 0,
+  "radius": 0,
+  "range": 0,
+  "beam": 36,
+  "seconds": 5,
+  "weights": {
+    "runic": 3,
+    "normal": 0.2,
+    "currency": 2,
+    "maps": 1.2,
+    "league": 2,
+    "unique": 1,
+    "chest": 0.8,
+    "boss": 30,
+    "cave": 9,
+    "monolith": 0.5
+  },
+  "rules": [
+    {
+      "key": "ImmunePhysical",
+      "label": "Physical Immune",
+      "patterns": [
+        "ImmunePhysicalDamage"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "ImmuneFire",
+      "label": "Fire Immune",
+      "patterns": [
+        "ImmuneFireDamage"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "ImmuneCold",
+      "label": "Cold Immune",
+      "patterns": [
+        "ImmuneColdDamage"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "ImmuneLightning",
+      "label": "Lightning Immune",
+      "patterns": [
+        "ImmuneLightningDamage"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "ImmuneChaos",
+      "label": "Chaos Immune",
+      "patterns": [
+        "ImmuneChaosDamage"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "CritImmune",
+      "label": "Crit Immune",
+      "patterns": [
+        "CannotBeCrit"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "AilmentImmune",
+      "label": "Ailment Immune",
+      "patterns": [
+        "ImmuneStatusAilments"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "CurseImmune",
+      "label": "Curse Immune",
+      "patterns": [
+        "ImmuneToCurses"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "NoLeech",
+      "label": "No Leech",
+      "patterns": [
+        "CannotBeLeechedFrom"
+      ],
+      "avoid": true
+    },
+    {
+      "key": "NoFlask",
+      "label": "No Flask Charges",
+      "patterns": [
+        "GrantNoFlaskCharges"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "Cull20",
+      "label": "20% Cull",
+      "patterns": [
+        "CullingStrikeTwentyPercent",
+        "CullingStrike"
+      ],
+      "avoid": true
+    },
+    {
+      "key": "AlwaysCrit",
+      "label": "Always Crit",
+      "patterns": [
+        "AlwaysCrit"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "CannotEvade",
+      "label": "Hits Can't Be Evaded",
+      "patterns": [
+        "HitsCannotBeEvaded"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "OverwhelmArmour",
+      "label": "Ignore Armour",
+      "patterns": [
+        "IgnoreArmour"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "ElemPen",
+      "label": "Elem Penetration",
+      "patterns": [
+        "ColdPenetration",
+        "FirePenetration",
+        "LightningPenetration"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "ElemAilments",
+      "label": "Elem Ailments",
+      "patterns": [
+        "ElementalAilmentChance"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "Bleed",
+      "label": "Bleed on Hit",
+      "patterns": [
+        "BleedOnHit"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "Poison",
+      "label": "Poison on Hit",
+      "patterns": [
+        "AllDamagePoisons",
+        "PoisonOnHit"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "Block",
+      "label": "Monster Block",
+      "patterns": [
+        "BlockChance"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "Regen",
+      "label": "Monster Regen",
+      "patterns": [
+        "RegenerateLife"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "ReducedDmgTaken",
+      "label": "Reduced Dmg Taken",
+      "patterns": [
+        "ReducedDamageTaken"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "IncreasedSpeed",
+      "label": "Increased Speed",
+      "patterns": [
+        "IncreasedSpeed"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "Petrify",
+      "label": "Petrify on Hit",
+      "patterns": [
+        "PetrifyOnHit"
+      ],
+      "avoid": false
+    },
+    {
+      "key": "Logbooks",
+      "label": "Logbooks",
+      "patterns": [
+        "LogbookQuantity",
+        "Logbook"
+      ],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.5,
+      "increase": 0.0
+    },
+    {
+      "key": "PackSize",
+      "label": "Pack Size",
+      "patterns": [
+        "PackSize"
+      ],
+      "monsters": true,
+      "chests": false,
+      "multiply": 1.25,
+      "increase": 0.0
+    },
+    {
+      "key": "Artifacts",
+      "label": "Artifacts",
+      "patterns": [
+        "ExpeditionCurrencyQuantity",
+        "Artifact"
+      ],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.0,
+      "increase": 0.45
+    },
+    {
+      "key": "Quantity",
+      "label": "Item Quantity",
+      "patterns": [
+        "ItemQuantity"
+      ],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.0,
+      "increase": 0.4
+    },
+    {
+      "key": "Rarity",
+      "label": "Item Rarity",
+      "patterns": [
+        "ItemRarity"
+      ],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.0,
+      "increase": 0.35
+    },
+    {
+      "key": "Currency",
+      "label": "Currency Drops",
+      "patterns": [
+        "BasicCurrency",
+        "Currency"
+      ],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.0,
+      "increase": 0.45
+    },
+    {
+      "key": "RareMagic",
+      "label": "Rare/Magic Chance",
+      "patterns": [
+        "RareMonsterChance",
+        "MagicMonsterChance"
+      ],
+      "monsters": true,
+      "chests": false,
+      "multiply": 1.0,
+      "increase": 0.25
+    },
+    {
+      "key": "Uniques",
+      "label": "Unique Drops",
+      "patterns": [
+        "Unique"
+      ],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.0,
+      "increase": 0.2
+    },
+    {
+      "key": "Waystones",
+      "label": "Waystones / Maps",
+      "patterns": [
+        "Waystone",
+        "ExpeditionMaps"
+      ],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.0,
+      "increase": 0.25
+    },
+    {
+      "key": "Experience",
+      "label": "Experience",
+      "patterns": [
+        "Experience"
+      ],
+      "monsters": true,
+      "chests": false,
+      "multiply": 1.0,
+      "increase": 0.15
+    },
+    {
+      "key": "MissingLife",
+      "label": "Missing Life",
+      "patterns": [
+        "MissingLife"
+      ],
+      "monsters": true,
+      "chests": false,
+      "multiply": 1.0,
+      "increase": 0.1
+    },
+    {
+      "key": "Other",
+      "label": "Other Upsides",
+      "patterns": [],
+      "monsters": true,
+      "chests": true,
+      "multiply": 1.0,
+      "increase": 0.1
+    }
+  ]
+}

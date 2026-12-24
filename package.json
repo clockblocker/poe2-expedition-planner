@@ -1,0 +1,32 @@
+{
+  "name": "expedition-planner",
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "native": "cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel 4 && ctest --test-dir build --output-on-failure",
+    "ui": "bun build app/overlay.tsx --target=browser --outfile=build/overlay.js --minify",
+    "build": "bun run native && bun run ui && tsc --noEmit",
+    "start": "bun desktop/launch.ts",
+    "demo": "bun desktop/launch.ts --demo",
+    "smoke": "bun desktop/launch.ts --demo --smoke",
+    "test": "bun test app"
+  },
+  "dependencies": {
+    "effect": "^4.2.2",
+    "@msgpack/msgpack": "^3.1.2",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "electron": "45.8.2"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.3",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "prettier": "^3.6.2"
+  },
+  "trustedDependencies": [
+    "electron"
+  ]
+}

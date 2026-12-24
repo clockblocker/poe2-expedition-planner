@@ -1,0 +1,152 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  font:
+    14px "Segoe UI",
+    sans-serif;
+  color: #f6f1df;
+  user-select: none;
+}
+.preview,
+.live,
+svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.preview {
+  background: radial-gradient(
+    ellipse at 60% 48%,
+    #193331,
+    #0b171c 68%,
+    #071116
+  );
+}
+.marks {
+  filter: drop-shadow(0 1px 2px #000);
+}
+text {
+  font-size: 15px;
+  text-anchor: middle;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #0a1519;
+  stroke-width: 3px;
+}
+aside {
+  position: absolute;
+  left: 2%;
+  top: 5%;
+  width: 300px;
+  max-width: 31%;
+  border: 1px solid #78694a;
+  background: #091215eb;
+  box-shadow: 0 6px 32px #0006;
+  border-radius: 4px;
+  overflow: hidden;
+}
+header,
+footer,
+.line,
+.stats {
+  display: flex;
+  align-items: center;
+}
+header {
+  padding: 14px 16px;
+  letter-spacing: 3px;
+  color: #ffda8f;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 12px;
+  background: linear-gradient(105deg, #302b1d, #141b1d);
+}
+em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #b6c8c0;
+}
+section,
+footer {
+  border-top: 1px solid #697c733d;
+  padding: 14px 16px;
+}
+strong {
+  font-weight: 500;
+  color: #77ddbd;
+}
+.value {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.7px;
+  font-variant-numeric: tabular-nums;
+}
+small,
+.stats,
+footer {
+  color: #afc0bb;
+  font-size: 12px;
+}
+.stats {
+  margin-top: 14px;
+  justify-content: space-between;
+}
+.stats b {
+  display: block;
+  color: #f9e2b1;
+  font-size: 18px;
+  font-weight: 500;
+}
+h2 {
+  font-size: 11px;
+  letter-spacing: 1.75px;
+  text-transform: uppercase;
+  color: #d9bf85;
+  margin: 0 0 12px;
+}
+article {
+  margin-bottom: 12px;
+}
+article small {
+  display: block;
+  margin-left: 24px;
+  line-height: 1.5;
+}
+.line {
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.line b {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #77ddbd;
+}
+i {
+  font-style: normal;
+  color: #77ddbd;
+  border: 1px solid #57917d;
+  border-radius: 3px;
+  width: 17px;
+  font-size: 11px;
+  text-align: center;
+  flex: none;
+}
+footer {
+  justify-content: space-between;
+  background: #162024;
+}
+kbd {
+  font: 600 11px "Segoe UI";
+  border: 1px solid #637572;
+  border-radius: 3px;
+  padding: 1px 5px;
+  color: #f5eddb;
+}
