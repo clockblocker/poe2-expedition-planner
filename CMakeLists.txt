@@ -7,8 +7,8 @@ set(REFLECTCPP_NATIVE_MSGPACK ON CACHE BOOL "")
 set(REFLECTCPP_JSON ON CACHE BOOL "")
 # PR 419 provides both the Effect TypeScript generator and the native MessagePack router.
 FetchContent_Declare(reflectcpp
- URL https://codeload.github.com/clockblocker/reflect-cpp/tar.gz/659f791f462855ac93daba0bbdb42df6feefc0da
- URL_HASH SHA256=5435286be504f33a7e7c977d0ece2c8115a960377c55d1db2ed41ef979a21a09)
+ URL https://codeload.github.com/clockblocker/reflect-cpp/tar.gz/b0cf3b15836b41d9396566cf0339aa2f7ec91225
+ URL_HASH SHA256=0516204241fc29e643d3bc279f93e2470bd78c696df1c14c353aa98b0f012dae)
 FetchContent_MakeAvailable(reflectcpp)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
 include_directories(contract engine)
