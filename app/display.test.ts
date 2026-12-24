@@ -1,7 +1,14 @@
-import { expect, test } from "bun:test";
+import { expect, expectTypeOf, test } from "bun:test";
+import { isAction, type Action } from "./action";
 import { decodeFrame, type Display } from "./display";
 import { scene } from "./screen";
 import { frameQueue, smokeResult } from "../desktop/protocol";
+
+test("only known desktop actions pass the stdin filter", () => {
+  expectTypeOf<Action>().toEqualTypeOf<"quit" | "clear" | "plan" | "reload">();
+  const lines = ["plan", "quitt", "", "clear", "reload", "QUIT", "quit"];
+  expect(lines.filter(isAction)).toEqual(["plan", "clear", "reload", "quit"]);
+});
 
 const point = { x: 1, y: 1, z: 0 };
 const frame: Display = {

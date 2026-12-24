@@ -11,6 +11,7 @@ import {
 import * as path from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
+import type { Action } from "../app/action";
 import { decodeFrame, type Display } from "../app/display";
 import { frameQueue, smokeResult } from "./protocol";
 const root = app.getAppPath();
@@ -19,8 +20,8 @@ const demo = smoke || process.argv.includes("--demo");
 let child: ChildProcessWithoutNullStreams | undefined;
 let tray: Tray | undefined;
 let closing = false;
-function command(s: string) {
-  if (child?.stdin.writable) child.stdin.write(s + "\n");
+function command(action: Action) {
+  if (child?.stdin.writable) child.stdin.write(action + "\n");
 }
 function start() {
   const win = new BrowserWindow({

@@ -14,6 +14,7 @@ import {
   Stdio,
   Stream,
 } from "effect";
+import { isAction, type Action } from "./action";
 import type { Display } from "./screen";
 import { makeFrameReader } from "./reader";
 import { makeSession } from "./session";
@@ -23,13 +24,14 @@ const input = Effect.gen(function* () {
   const io = yield* Stdio.Stdio;
   const args = yield* io.args;
   const smoke = args.includes("--smoke");
-  const pending = yield* Ref.make(new Set<string>());
-  const enqueue = (command: string) =>
+  const pending = yield* Ref.make(new Set<Action>());
+  const enqueue = (command: Action) =>
     Ref.update(pending, (cmds) => new Set(cmds).add(command));
   if (!smoke) {
     yield* io.stdin.pipe(
       Stream.decodeText(),
       Stream.splitLines,
+      Stream.filter(isAction),
       Stream.runForEach(enqueue),
       Effect.tapError((error) =>
         Effect.logError("Command stream failed", error),
@@ -41,11 +43,11 @@ const input = Effect.gen(function* () {
   return {
     demo: args.includes("--demo"),
     smoke,
-    take: Ref.getAndSet(pending, new Set<string>()),
+    take: Ref.getAndSet(pending, new Set<Action>()),
   };
 });
 
-function readHotkeys(commands: Set<string>) {
+function readHotkeys(commands: ReadonlySet<Action>) {
   const keys = new Set(commands);
   if (pressed(0x78)) keys.add("quit");
   if (pressed(0x75)) keys.add("clear");
