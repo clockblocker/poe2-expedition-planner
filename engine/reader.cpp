@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "encounter.hpp"
 #include <charconv>
 #include <cstring>
 #include <regex>
@@ -26,17 +27,11 @@ struct Reader::Impl {
   DWORD pid{};
   Addr slot{}, igs{}, area{}, player{}, render{}, root{};
   uint32_t seq{};
-  std::map<uint32_t, Target> targets;
-  std::map<uint32_t, Relic> relics;
-  std::map<uint32_t, Station> rewards;
+  Encounter encounter;
   std::map<Addr, int> maps;
   std::map<Addr, std::pair<uint32_t, std::string>> metadata;
   bool sent_grid{};
   Addr awake_offset = 0x750;
-  bool found{}, done{};
-  int maxCount{};
-  Point detonator;
-  float radius = 30, range = 87;
   Clock::time_point retry{};
   ~Impl() {
     if (process)
@@ -58,13 +53,15 @@ struct Reader::Impl {
   std::string wide(Addr p, int n = 64) const {
     if (n < 1 || n > 1024)
       return {};
-    std::wstring s(n, 0);
-    if (!copy(p, s.data(), n * 2))
+    const auto length = static_cast<size_t>(n);
+    std::wstring s(length, 0);
+    if (!copy(p, s.data(), length * sizeof(wchar_t)))
       return {};
-    std::string out(n * 4, 0);
-    out.resize(WideCharToMultiByte(CP_UTF8, 0, s.data(), int(wcslen(s.c_str())),
-                                   out.data(), int(out.size()), nullptr,
-                                   nullptr));
+    std::string out(length * 4, 0);
+    const int written =
+        WideCharToMultiByte(CP_UTF8, 0, s.data(), int(wcslen(s.c_str())),
+                            out.data(), int(out.size()), nullptr, nullptr);
+    out.resize(static_cast<size_t>(written));
     return out;
   }
   std::string text(Addr p) const {
@@ -100,7 +97,8 @@ struct Reader::Impl {
     if (!gs)
       return false;
     for (int i = -1; i < 13; ++i) {
-      auto state = i < 0 ? ptr(ptr(gs + 16)) : ptr(gs + 0x50 + 16 * i);
+      auto state = i < 0 ? ptr(ptr(gs + 16))
+                         : ptr(gs + 0x50 + 16 * static_cast<Addr>(i));
       Addr a = ptr(state + 0x290);
       if (!a)
         continue;
@@ -117,16 +115,10 @@ struct Reader::Impl {
             cachedPanel = 0;
             retry = {};
             awake_offset = 0x750;
-            found = done = false;
-            targets.clear();
-            relics.clear();
-            rewards.clear();
+            encounter = {};
             metadata.clear();
             sent_grid = false;
             maps.clear();
-            maxCount = 0;
-            radius = 30;
-            range = 87;
           }
           if (!render)
             render = component(pl, "Render");
@@ -143,7 +135,8 @@ struct Reader::Impl {
   }
   bool attach() {
     auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    PROCESSENTRY32W pe{sizeof pe};
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof pe;
     for (bool ok = Process32FirstW(snapshot, &pe); ok;
          ok = Process32NextW(snapshot, &pe)) {
       for (auto name :
@@ -167,7 +160,8 @@ struct Reader::Impl {
   }
   bool locate() {
     auto snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid);
-    MODULEENTRY32W m{sizeof m};
+    MODULEENTRY32W m{};
+    m.dwSize = sizeof m;
     bool ok = Module32FirstW(snap, &m);
     CloseHandle(snap);
     if (!ok)
@@ -187,7 +181,7 @@ struct Reader::Impl {
           continue;
         int disp;
         memcpy(&disp, x + 3, 4);
-        Addr addr = base + offset + i + 7 + disp;
+        Addr addr = base + offset + i + 7 + static_cast<Addr>(disp);
         if (addr < base || addr >= base + m.modBaseSize)
           continue;
         if (i + 31 <= n && x[7] == 15 && x[8] == 0x85 && x[13] == 0xb9 &&
@@ -222,12 +216,10 @@ struct Reader::Impl {
   }
   bool terrainLayout(Addr t) const {
     auto w = get<Addr>(t + 0x18), h = get<Addr>(t + 0x20);
-    if (!w || !h || w > 4096 || h > 4096)
-      return false;
-    auto pitch = (w * 23 + 1) / 2;
     auto [a, b] = get<Span>(t + 0xd0);
-    return valid(a) && valid(b) && b > a && get<int>(t + 0x130) == pitch &&
-           b - a == pitch * h * 23 && ptr(t + 0xe0) >= b;
+    return valid(a) && valid(b) && b > a &&
+           matchesTerrain(w, h, get<int>(t + 0x130), b - a) &&
+           ptr(t + 0xe0) >= b;
   }
   void read_grid(Frame &f) {
     if (sent_grid)
@@ -247,8 +239,7 @@ struct Reader::Impl {
     }
     auto [a, b] = get<Span>(t + 0xd0);
     int pitch = get<int>(t + 0x130);
-    if (!valid(a) || b <= a || b - a > 64 * 1024 * 1024 || pitch <= 0 ||
-        pitch > 65536 || (b - a) % pitch || (b - a) / pitch > 65536)
+    if (!valid(a) || b <= a || !validGridSize(b - a, pitch))
       return;
     f.terrain.resize(b - a);
     if (copy(a, f.terrain.data(), b - a)) {
@@ -257,10 +248,10 @@ struct Reader::Impl {
     } else
       f.terrain.clear();
   }
-  Addr child(Addr p, std::initializer_list<int> indices) const {
-    for (int i : indices) {
+  Addr child(Addr p, std::initializer_list<size_t> indices) const {
+    for (size_t i : indices) {
       auto v = list(p + 16, 4096);
-      if (i >= int(v.size()) || !valid(v[i]))
+      if (i >= v.size() || !valid(v[i]))
         return 0;
       p = v[i];
     }
@@ -305,7 +296,7 @@ struct Reader::Impl {
       }
     }
     // Some HUD layouts move the panel within the same branch.
-    for (auto i : {103, 102}) {
+    for (auto i : {103u, 102u}) {
       auto hud = child(root, {i});
       if (!visible(hud))
         continue;
@@ -359,8 +350,10 @@ struct Reader::Impl {
           std::regex_search(s, m, expr))
         (m[2] == "radius" ? rad : rng) += std::stoi(m[1]);
     });
-    radius = 30 * (100 + std::min(rad, 500)) / 100.f;
-    range = 87 * (100 + std::min(rng, 500)) / 100.f;
+    encounter.radius =
+        Encounter::defaultRadius * float(100 + std::min(rad, 500)) / 100.f;
+    encounter.range =
+        Encounter::defaultRange * float(100 + std::min(rng, 500)) / 100.f;
   }
   std::vector<std::string> mods(Addr e) const {
     auto [a, b] = get<Span>(component(e, "ObjectMagicProperties") + 0x168);
@@ -424,22 +417,22 @@ struct Reader::Impl {
       return get<int>(component(e, "MinimapIcon") + 16) != 0;
     };
     if (s.ends_with("/ExpeditionDetonator")) {
-      found = true;
-      detonator = p;
-      done |= complete();
+      encounter.found = true;
+      encounter.detonator = p;
+      encounter.done |= complete();
     } else if (s.ends_with("/ExpeditionExplosive"))
       f.placed.push_back(p);
     else if (s.ends_with("/ExpeditionRelic")) {
       auto m = mods(e);
-      relics[id] = {p, std::move(m)};
+      encounter.relics[id] = {p, std::move(m)};
     } else if (s.contains("Expedition2Encounter")) {
       if (complete()) {
-        rewards.erase(id);
+        encounter.rewards.erase(id);
         return;
       }
       if (auto station = reward(e, p))
-        rewards[id] = *station;
-    } else if (!targets.contains(id)) {
+        encounter.rewards[id] = *station;
+    } else if (!encounter.targets.contains(id)) {
       std::string k;
       if (s.ends_with("/ExpeditionMarker"))
         k = meta(ptr(component(e, "Animated") + 0x288));
@@ -449,7 +442,7 @@ struct Reader::Impl {
       else if (s.contains("ExpeditionBossDispenser"))
         k = "boss";
       if (!k.empty())
-        targets[id] = {p, k};
+        encounter.targets[id] = {p, k};
     }
   }
   bool update(Frame &f) {
@@ -504,28 +497,14 @@ struct Reader::Impl {
     if (!playerSeen || ptr(igs + 0x290) != area ||
         get<uint32_t>(area + 0x8e0) != seq)
       return false;
-    f.active = found && !done;
-    if (!f.active)
+    if (!encounter.active())
       return true;
     read_grid(f);
     if (Clock::now() > retry) {
       ui();
       retry = Clock::now() + std::chrono::seconds(2);
     }
-    f.detonator = detonator;
-    f.remaining = count();
-    if (f.remaining >= 0)
-      maxCount = std::max(maxCount, f.remaining + int(f.placed.size()));
-    f.started =
-        !f.placed.empty() || (f.remaining >= 0 && f.remaining < maxCount);
-    f.radius = radius;
-    f.range = range;
-    for (auto &[_, v] : targets)
-      f.targets.push_back(v);
-    for (auto &[_, v] : relics)
-      f.relics.push_back(v);
-    for (auto &[_, v] : rewards)
-      f.stations.push_back(v);
+    encounter.publish(f, count());
     return true;
   }
 };
@@ -553,16 +532,11 @@ void Reader::view(Frame &f) {
     f.active = false;
     return;
   }
-  if (!std::isfinite(v.player.x) || !std::isfinite(v.player.y) ||
-      !std::isfinite(v.player.z) || !std::ranges::all_of(v.camera, [](float n) {
-        return std::isfinite(n);
-      })) {
+  if (!normalizeView(v)) {
     v = {};
     f.active = false;
     return;
   }
-  v.player.x /= unit;
-  v.player.y /= unit;
   int visible = 0;
   bool toggled = false;
   for (auto &[p, state] : r.maps) {
