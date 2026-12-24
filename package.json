@@ -2,7 +2,7 @@
   "name": "expedition-planner",
   "private": true,
   "type": "module",
-  "main": "desktop/main.cjs",
+  "main": "build/main.cjs",
   "scripts": {
     "recipes:generate": "bun recipes/codegen/generate.ts",
     "recipes:check": "bun recipes/codegen/generate.ts --check",
@@ -17,12 +17,13 @@
     "configure": "cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release",
     "native": "bun run configure && cmake --build build --parallel 4 && ctest --test-dir build --output-on-failure",
     "ui": "bun build app/overlay.tsx --target=browser --outfile=build/overlay.js --minify",
-    "build": "bun run native && bun run ui && tsc --noEmit",
+    "desktop": "bun build desktop/main.ts desktop/preload.ts --target=node --format=cjs --external=electron --external=msgpackr --outdir=build --entry-naming=[name].cjs",
+    "build": "bun run native && bun run ui && bun run desktop && tsc --noEmit",
     "start": "bun desktop/launch.ts",
     "demo": "bun desktop/launch.ts --demo",
     "smoke": "bun desktop/launch.ts --demo --smoke",
     "test": "bun test app ninja recipes",
-    "lint": "bun --bun run effect-tsgo oxlint --type-aware --deny-warnings app desktop/launch.ts ninja/codegen ninja/client.test.ts recipes",
+    "lint": "bun --bun run effect-tsgo oxlint --type-aware --deny-warnings app desktop ninja/codegen ninja/client.test.ts recipes",
     "e2e": "bun run recipes:check && bun run ninja:check && bun run build && bun run lint && bun run test && bun run smoke"
   },
   "dependencies": {

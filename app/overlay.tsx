@@ -1,43 +1,29 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
-import { project, type Display } from "./screen";
+import { project, scene, type Scene } from "./screen";
+import type { OverlayBridge } from "./display";
 import type { Point } from "./contract";
 declare global {
   interface Window {
-    expedition: { listen: (fn: (d: Display) => void) => void };
+    expedition: OverlayBridge;
   }
 }
 const ex = (v: number) =>
   v > 0
     ? v.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " ex"
     : "Unpriced";
-const sq = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const gold = "#ffd47a",
   teal = "#6ae3c1",
   red = "#ff7966";
-function Marks({ d, map }: { d: Display; map: boolean }) {
-  const w = d.bounds!.width,
-    h = d.bounds!.height;
+function Marks({ d, planned, placed, map }: Scene & { map: boolean }) {
+  const w = d.bounds.width,
+    h = d.bounds.height;
   const at = (p: Point) => project(p, d.view, d.unit, w, h, map);
   const nodes = [d.start, ...d.route.path].map(at);
-  const circles = (list: readonly Point[], color: string) =>
-    list.map((p, i) => {
+  const circles = (list: Scene["planned"], color: string) =>
+    list.map((edges, i) => {
       let path = "";
-      for (let k = 0; k < 72; k++) {
-        const point = (j: number) => ({
-          ...p,
-          x: p.x + d.radius * Math.cos((j * Math.PI) / 36),
-          y: p.y + d.radius * Math.sin((j * Math.PI) / 36),
-        });
-        const a = point(k),
-          b = point(k + 1);
-        if (
-          list.some(
-            (q, j) =>
-              i !== j && sq(a, q) < d.radius ** 2 && sq(b, q) < d.radius ** 2,
-          )
-        )
-          continue;
+      for (const { a, b } of edges) {
         const u = at(a),
           v = at(b);
         if (u && v) path += "M" + u.x + "," + u.y + "L" + v.x + "," + v.y;
@@ -55,11 +41,8 @@ function Marks({ d, map }: { d: Display; map: boolean }) {
     });
   return (
     <g className="marks">
-      {circles(
-        d.route.path.filter((p) => !d.placed.some((q) => sq(q, p) <= 25)),
-        gold,
-      )}
-      {circles(d.placed, teal)}
+      {circles(planned, gold)}
+      {circles(placed, teal)}
       {nodes.map((p, i) => {
         const prev = nodes[i - 1];
         return (
@@ -80,8 +63,7 @@ function Marks({ d, map }: { d: Display; map: boolean }) {
       })}
       {nodes.map((p, i) => {
         if (!p) return null;
-        const matched =
-          i > 0 && d.placed.some((q) => sq(q, d.route.path[i - 1]) <= 25);
+        const matched = i > 0 && i <= d.placed.length;
         const color = matched ? teal : gold;
         return (
           <g
@@ -146,8 +128,9 @@ function Marks({ d, map }: { d: Display; map: boolean }) {
     </g>
   );
 }
-function Overlay({ d }: { d: Display }) {
-  const { width: w, height: h } = d.bounds!;
+function Overlay(props: Scene) {
+  const { d } = props;
+  const { width: w, height: h } = d.bounds;
   const ranked = d.rewards
     .map((r, i) => ({ ...r, id: i + 1 }))
     .sort((a, b) => (b.offers[0]?.ex || 0) - (a.offers[0]?.ex || 0));
@@ -174,8 +157,8 @@ function Overlay({ d }: { d: Display }) {
             <rect width={w} height={h} fill="url(#grid)" />
           </>
         )}
-        {d.view.camera.length === 16 && <Marks d={d} map={false} />}
-        {d.view.map_open && <Marks d={d} map />}
+        {d.view.camera.length === 16 && <Marks {...props} map={false} />}
+        {d.view.map_open && <Marks {...props} map />}
       </svg>
       <aside>
         <header>
@@ -225,8 +208,12 @@ function Overlay({ d }: { d: Display }) {
   );
 }
 function App() {
-  const [frame, setFrame] = useState<Display>();
-  useEffect(() => window.expedition.listen(setFrame), []);
-  return frame ? <Overlay d={frame} /> : null;
+  const [frame, setFrame] = useState<Scene>();
+  useEffect(
+    () => window.expedition.listen((d) => setFrame((prev) => scene(prev, d))),
+    [],
+  );
+  useEffect(() => window.expedition.ready(), [frame]);
+  return frame ? <Overlay {...frame} /> : null;
 }
 createRoot(document.getElementById("root")!).render(<App />);

@@ -81,7 +81,7 @@ const run = Effect.gen(function* () {
     const rect = demo
       ? { x: 0, y: 0, width: 1280, height: 800 }
       : bounds(frame.pid);
-    const actions = rect ? readHotkeys(commands) : commands;
+    const actions = rect && !smoke ? readHotkeys(commands) : commands;
     if (actions.has("quit")) return;
     if (actions.has("clear")) yield* session.clear;
     if (actions.has("plan")) yield* session.plan;

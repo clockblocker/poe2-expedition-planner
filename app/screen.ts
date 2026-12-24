@@ -1,21 +1,62 @@
 import type { Point, View } from "./contract";
-import type { Model, Route } from "./planner";
-export type Display = {
-  bounds: { x: number; y: number; width: number; height: number } | null;
-  view: View;
-  unit: number;
-  status: string;
-  market: string;
-  remaining: number;
-  radius: number;
-  range: number;
-  start: Point;
-  route: Route;
-  placed: readonly Point[];
-  rewards: Model["rewards"];
-  hazards: Model["hazards"];
-  demo: boolean;
+import type { Display } from "./display";
+export type { Display } from "./display";
+const segments = 72;
+const ring = Array.from({ length: segments }, (_, i) => {
+  const angle = (i * 2 * Math.PI) / segments;
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+});
+
+function outlines(points: readonly Point[], radius: number) {
+  return points.map((center, i) => {
+    const vertices = ring.map((p) => ({
+      x: center.x + radius * p.x,
+      y: center.y + radius * p.y,
+      z: center.z,
+    }));
+    const inside = (a: Point, b: Point) =>
+      (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < radius ** 2;
+    return vertices.flatMap((a, k) => {
+      const b = vertices[(k + 1) % segments];
+      return points.some(
+        (other, j) => i !== j && inside(a, other) && inside(b, other),
+      )
+        ? []
+        : [{ a, b }];
+    });
+  });
+}
+
+function samePoints(a: readonly Point[], b: readonly Point[]) {
+  return (
+    a.length === b.length &&
+    a.every((p, i) => p.x === b[i].x && p.y === b[i].y && p.z === b[i].z)
+  );
+}
+
+export type Scene = {
+  d: Display;
+  planned: ReturnType<typeof outlines>;
+  placed: ReturnType<typeof outlines>;
 };
+
+// IPC creates new arrays on every camera frame. Only rebuild the world-space
+// outlines when a placement, the route or the blast radius actually changes.
+export function scene(previous: Scene | undefined, d: Display): Scene {
+  if (
+    previous &&
+    previous.d.radius === d.radius &&
+    samePoints(previous.d.route.path, d.route.path) &&
+    samePoints(previous.d.placed, d.placed)
+  )
+    return { ...previous, d };
+  return {
+    d,
+    planned: outlines(d.route.path.slice(d.placed.length), d.radius),
+    placed: outlines(d.placed, d.radius),
+  };
+}
+
 export function project(
   p: Point,
   v: View,
@@ -48,8 +89,8 @@ export function project(
 
 export function visible(
   frame: { active: boolean; view: View },
-  rect: Display["bounds"],
-): rect is NonNullable<Display["bounds"]> {
+  rect: Display["bounds"] | null,
+): rect is Display["bounds"] {
   return (
     !!rect &&
     frame.active &&
