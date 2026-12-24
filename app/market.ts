@@ -8,7 +8,13 @@ import {
   Schedule,
   Schema as S,
 } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import {
+  Exchange,
+  Stash,
+  makeClient,
+  type ExchangeOverview,
+  type StashOverview,
+} from "../ninja/generated";
 import { key, type Prices } from "./prices";
 
 export interface Book {
@@ -18,57 +24,49 @@ export interface Book {
   fetched: number;
 }
 const Price = S.Finite.check(S.isGreaterThanOrEqualTo(0));
-const Overview = S.Struct({
-  core: S.Struct({
-    primary: S.String,
-    rates: S.optional(S.Record(S.String, S.Finite)),
-  }),
-  items: S.optional(
-    S.NullOr(
-      S.Array(S.Struct({ id: S.Union([S.String, S.Finite]), name: S.String })),
-    ),
-  ),
-  lines: S.Array(
-    S.Struct({
-      id: S.optional(S.Union([S.String, S.Finite])),
-      name: S.optional(S.NullOr(S.String)),
-      primaryValue: S.optional(S.NullOr(S.Finite)),
-    }),
-  ),
-});
-
 class MissingExchangeRate extends Data.TaggedError("MissingExchangeRate")<{
   readonly primary: string;
 }> {}
 
-export const parsePrices = Effect.fn("parsePrices")(function* (input: unknown) {
-  const { core, items, lines } = yield* S.decodeUnknownEffect(Overview)(input);
+export const parsePrices = Effect.fn("parsePrices")(function* (
+  overview: ExchangeOverview | StashOverview,
+) {
+  const { core } = overview;
   const rate = core.primary === "exalted" ? 1 : core.rates?.exalted;
   if (!rate || rate <= 0)
     return yield* new MissingExchangeRate({ primary: core.primary });
-  const names = new Map(items?.map((i) => [i.id, i.name]));
   const result: Prices = {};
-  for (const line of lines) {
-    const name = line.name || (line.id !== undefined && names.get(line.id));
-    const value = (line.primaryValue ?? 0) * rate;
+  const add = (name: string | undefined, price: number | null) => {
+    const value = (price ?? 0) * rate;
     if (name && value > 0 && Number.isFinite(value)) result[key(name)] = value;
+  };
+  if ("items" in overview) {
+    const names = new Map(overview.items.map((item) => [item.id, item.name]));
+    for (const line of overview.lines)
+      add(names.get(line.id), line.primaryValue);
+  } else {
+    for (const line of overview.lines) add(line.name, line.primaryValue);
   }
   return result;
 });
-const types = [
-  "Currency",
-  "Forgemarks",
-  "Runes",
-  "Fragments",
-  "Expedition",
-  "UncutGems",
-  "LineageSupportGems",
-  "UniqueWeapons",
-  "UniqueArmours",
-  "UniqueAccessories",
-  "UniqueFlasks",
-  "UniqueJewels",
-  "UniqueCharms",
+
+// Only request categories used by Expedition rewards.
+const exchangeTypes = [
+  Exchange.Currency,
+  Exchange.Forgemarks,
+  Exchange.Runes,
+  Exchange.Fragments,
+  Exchange.Expedition,
+  Exchange.UncutGems,
+  Exchange.LineageSupportGems,
+];
+const stashTypes = [
+  Stash.UniqueWeapons,
+  Stash.UniqueArmours,
+  Stash.UniqueAccessories,
+  Stash.UniqueFlasks,
+  Stash.UniqueJewels,
+  Stash.UniqueCharms,
 ];
 const file = "prices-cache.json";
 const cache = S.fromJsonString(
@@ -104,27 +102,23 @@ const save = Effect.fn("savePrices")(function* (book: Book) {
   yield* fs.rename(tmp, file);
 });
 
-const fetchPrices = Effect.fn("fetchPrices")(function* (
-  league: string,
-  type: string,
-) {
-  const endpoint = type.startsWith("Unique")
-    ? "stash/current/item/overview"
-    : "exchange/current/overview";
-  const response = yield* HttpClient.get(
-    "https://poe.ninja/poe2/api/economy/" + endpoint,
-    {
-      urlParams: { league, type },
-    },
-  ).pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
-  return yield* parsePrices(yield* response.json);
-});
-
 const refresh = Effect.fn("refreshPrices")(function* (old: Book) {
+  const client = yield* makeClient();
+  const { league } = old;
+  const requests = [
+    ...exchangeTypes.map((type) => ({
+      type,
+      request: client.exchange({ league, type }),
+    })),
+    ...stashTypes.map((type) => ({
+      type,
+      request: client.stash({ league, type }),
+    })),
+  ];
   const batches = yield* Effect.forEach(
-    types,
-    (type) =>
-      fetchPrices(old.league, type).pipe(
+    requests,
+    ({ type, request }) =>
+      Effect.flatMap(request, parsePrices).pipe(
         Effect.timeout("9 seconds"),
         Effect.tapError((error) =>
           Effect.logDebug("Price request failed", type, error),
@@ -136,7 +130,7 @@ const refresh = Effect.fn("refreshPrices")(function* (old: Book) {
   const good = batches.filter((batch) => Object.keys(batch).length > 0);
   if (!good.length)
     return { ...old, status: old.fetched ? "Offline / cached" : "Offline" };
-  const partial = good.length !== types.length;
+  const partial = good.length !== requests.length;
   const prices: Prices = Object.assign({}, partial ? old.prices : {}, ...good, {
     "exalted orb": 1,
   });

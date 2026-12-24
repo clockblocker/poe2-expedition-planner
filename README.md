@@ -39,6 +39,8 @@ The first live launch copies the defaults in `data/settings.json` into `settings
 
 ## Architecture
 
+The [poe.ninja client](ninja/README.md) is generated from a checked-in snapshot of the public PoE2 economy reference. Run `bun run ninja:update` to refresh it or `bun run ninja:hover` to inspect types and category completions with TypeProbe.
+
 - C++ reads game state, camera, map, terrain, and raw encounter data. The types and `ReaderApi` procedure group in `contract/` define the wire contract.
 - The generator and native MessagePack router share [reflect-cpp PR 419](https://github.com/clockblocker/reflect-cpp/pull/419) at `b0cf3b15836b41d9396566cf0339aa2f7ec91225`. With `.msgpack = true`, `generate_typescript` writes Effect schemas, the RPC group and a complete MessagePack serializer to `build/wire.ts`. The app derives its nested types from the generated success schema and sets a 72 MiB buffer limit for terrain and encounter data. Run `bun run native` after editing the C++ contract.
 - Bun connects Effect's RPC client to the reader through private child-process pipes. A full read refreshes the encounter and sends terrain once per area. Lightweight reads update the view between refreshes.

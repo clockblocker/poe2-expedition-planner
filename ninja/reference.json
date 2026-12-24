@@ -1,0 +1,82 @@
+{
+  "source": "https://poe.ninja/docs/api",
+  "leagues": {
+    "path": "/poe2/api/economy/leagues",
+    "fields": [
+      "id",
+      "name"
+    ]
+  },
+  "exchange": {
+    "path": "/poe2/api/economy/exchange/current/overview",
+    "categories": [
+      "Currency",
+      "Fragments",
+      "Abyss",
+      "UncutGems",
+      "LineageSupportGems",
+      "Essences",
+      "SoulCores",
+      "Idols",
+      "Runes",
+      "Ritual",
+      "Expedition",
+      "Delirium",
+      "Breach",
+      "Verisium",
+      "Forgemarks"
+    ],
+    "core": [
+      "primary",
+      "secondary",
+      "rates",
+      "items"
+    ],
+    "lines": [
+      "id",
+      "primaryValue",
+      "volumePrimaryValue",
+      "maxVolumeCurrency",
+      "maxVolumeRate",
+      "sparkline"
+    ]
+  },
+  "stash": {
+    "path": "/poe2/api/economy/stash/current/item/overview",
+    "categories": [
+      "UniqueWeapons",
+      "UniqueArmours",
+      "UniqueAccessories",
+      "UniqueFlasks",
+      "UniqueCharms",
+      "UniqueJewels",
+      "UniqueSanctumRelics",
+      "UniqueTablets",
+      "PrecursorTablets"
+    ],
+    "lines": [
+      "id",
+      "itemId",
+      "detailsId",
+      "name",
+      "baseType",
+      "variant",
+      "category",
+      "primaryValue",
+      "listingCount",
+      "corrupted",
+      "levelRequired",
+      "limitedTo",
+      "radius",
+      "implicitModifiers",
+      "explicitModifiers",
+      "grantedSkillModifiers",
+      "propertyModifiers",
+      "requirementModifiers",
+      "utilityModifiers",
+      "flavourText",
+      "icon",
+      "sparkLine"
+    ]
+  }
+}

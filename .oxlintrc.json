@@ -17,6 +17,7 @@
         "app/reader.ts",
         "app/backend.ts",
         "app/market.ts",
+        "ninja/client.test.ts",
         "app/config.ts",
         "app/services.test.ts"
       ],

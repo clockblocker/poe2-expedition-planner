@@ -3,7 +3,8 @@ import { Effect, FileSystem, Layer, Logger, Ref, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { defaultConfig, loadConfig } from "./config";
-import { makeMarket, parsePrices } from "./market";
+import { makeMarket } from "./market";
+import { StashOverview } from "../ninja/generated";
 import { makeSearch } from "./search";
 import { makeSession } from "./session";
 import { prepare } from "./planner";
@@ -116,7 +117,8 @@ test("pricing respects the cache, retries after offline responses and merges par
     const response = ok
       ? Response.json({
           core: { primary: "exalted" },
-          lines: [{ name: "New", primaryValue: 7 }],
+          items: [{ id: "new", name: "New" }],
+          lines: [{ id: "new", primaryValue: 7 }],
         })
       : new Response(null, { status: 503 });
     return Effect.succeed(HttpClientResponse.fromWeb(request, response));
@@ -178,7 +180,12 @@ test("switching leagues cancels in-flight requests before publishing new quotes"
         request,
         Response.json({
           core: { primary: "exalted" },
-          lines: [{ name: "New", primaryValue: 4 }],
+          ...(url.pathname.includes("/exchange/")
+            ? {
+                items: [{ id: "new", name: "New" }],
+                lines: [{ id: "new", primaryValue: 4 }],
+              }
+            : { lines: [{ id: 1, name: "New", primaryValue: 4 }] }),
         }),
       ),
     );
@@ -213,9 +220,9 @@ test("switching leagues cancels in-flight requests before publishing new quotes"
 test("price schemas reject non-finite numbers", async () => {
   const error = await Effect.runPromise(
     Effect.flip(
-      parsePrices({
+      Schema.decodeEffect(StashOverview)({
         core: { primary: "exalted" },
-        lines: [{ name: "Orb", primaryValue: Infinity }],
+        lines: [{ id: 1, name: "Orb", primaryValue: Infinity }],
       }),
     ),
   );

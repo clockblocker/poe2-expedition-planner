@@ -10,5 +10,11 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["desktop/*.ts", "app/**/*.ts", "app/**/*.tsx", "build/wire.ts"]
+  "include": [
+    "desktop/*.ts",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "ninja/**/*.ts",
+    "build/wire.ts"
+  ]
 }
