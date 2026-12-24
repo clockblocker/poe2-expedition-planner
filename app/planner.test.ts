@@ -6,7 +6,7 @@ import { defaultConfig, validate } from "./config";
 import { prepare, solve, evaluate, walk, d2 } from "./planner";
 import { offers } from "./prices";
 import { parsePrices } from "./market";
-import { invalidatesRoute } from "./planner";
+import { followRoute, invalidatesRoute } from "./planner";
 import { project, visible } from "./screen";
 const raw = Schema.decodeUnknownSync(ReadFrameSuccess)(
   decode(await Bun.file("build/fixture.bin").bytes()),
@@ -166,6 +166,19 @@ test("no overlay outside an active encounter in the foreground game", () => {
     visible({ ...raw, view: { ...raw.view, map_open: false } }, bounds),
   ).toBe(false);
 });
+test("matching a nearby placement still requires enough explosives and a reachable next step", () => {
+  const started = { ...model, started: true, count: 1 };
+  const route = evaluate(model, grid, [p(140), p(227)]);
+  expect(route.path).toHaveLength(2);
+  expect(followRoute(started, grid, route, [p(140)]).path).toHaveLength(2);
+  expect(followRoute(started, grid, route, [p(139)]).path).toHaveLength(0);
+  expect(
+    followRoute({ ...started, count: 0 }, grid, route, [p(140)]).path,
+  ).toHaveLength(0);
+  expect(followRoute(started, grid, route, [p(227)]).path).toHaveLength(0);
+  expect(followRoute(started, grid, route, []).path).toHaveLength(0);
+});
+
 test("new danger invalidates a plan while ordinary placement keeps it visible", () => {
   expect(invalidatesRoute(model, { ...model, started: true, count: 1 })).toBe(
     false,

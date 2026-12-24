@@ -7,7 +7,7 @@ import { makeMarket } from "./market";
 import { StashOverview } from "../ninja/generated";
 import { makeSearch } from "./search";
 import { makeSession } from "./session";
-import { prepare } from "./planner";
+import { prepare, solve } from "./planner";
 import { serialization } from "./reader";
 import { ReadFrameSuccess } from "../build/wire";
 
@@ -40,6 +40,106 @@ const noNetwork = Layer.succeed(HttpClient.HttpClient)(
   HttpClient.make(() => Effect.die("unexpected request")),
 );
 
+const refresh = { ...frame, terrain: new Uint8Array(), pitch: 0 };
+const placing = { ...refresh, started: true, remaining: 2 };
+// Run the fixture solver in the test fiber. The offscreen replay covers the
+// real Worker boundary without making every transition test wait on a worker.
+const fixtureSession = makeSession(true, ({ model, grid, config }) =>
+  Effect.sync(() => solve(model, grid, config)),
+);
+const replay = Effect.gen(function* () {
+  const session = yield* fixtureSession;
+  yield* session.update(frame);
+  yield* Effect.yieldNow;
+  const ready = yield* session.display(frame, rect);
+  expect(ready?.route.path).toHaveLength(3);
+  const step = Effect.fnUntraced(function* (next: typeof frame) {
+    yield* session.update(next);
+    return (yield* session.display(next, rect))!;
+  });
+  return { step, path: ready!.route.path };
+});
+
+for (const [reason, change] of Object.entries({
+  "new target": {
+    targets: [...frame.targets, { marker: "boss", p: frame.detonator }],
+  },
+  "removed target": { targets: frame.targets.slice(1) },
+  "changed bonus": { relics: frame.relics.slice(1) },
+  "replacement terrain": {
+    pitch: frame.pitch,
+    terrain: new Uint8Array(frame.terrain.length),
+  },
+  "off-route placement": { ...placing, placed: [{ x: 30, y: 100, z: 0 }] },
+})) {
+  test("invalidates a route after " + reason, () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const { step } = yield* replay;
+        expect(
+          (yield* step({ ...refresh, ...change })).route.path,
+        ).toHaveLength(0);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Layer.mergeAll(memoryFiles(new Map()), noNetwork)),
+      ),
+    ),
+  );
+}
+
+test("follow actual placements once each and discard stale rewards during placement", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const { step, path } = yield* replay;
+      expect((yield* step(refresh)).route.path).toEqual(path);
+      const first = { ...path[0], x: path[0].x + 1 };
+      const one = { ...placing, placed: [first] };
+      expect((yield* step(one)).route.path[0]).toEqual(first);
+      const two = { ...placing, placed: [path[1], first], remaining: 1 };
+      expect((yield* step(two)).route.path).toEqual([first, path[1], path[2]]);
+      expect((yield* step({ ...two, stations: [] })).route.ex).toBe(0);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(memoryFiles(new Map()), noNetwork)),
+    ),
+  ));
+
+test("a newly discovered target invalidates a completed empty search", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const session = yield* fixtureSession;
+      yield* session.update({ ...frame, stations: [], targets: [] });
+      yield* Effect.yieldNow;
+      const view = session.display(frame, rect);
+      const empty = yield* view;
+      expect(empty?.status).toBe("No valid targets");
+      yield* session.update(refresh);
+      expect((yield* view)?.status).toBe("Encounter changed - press F5");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(memoryFiles(new Map()), noNetwork)),
+    ),
+  ));
+
+test("changes during search cancel the current solve before publishing a route", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const stopped = yield* Ref.make(false);
+      const session = yield* makeSession(true, () =>
+        Effect.never.pipe(Effect.ensuring(Ref.set(stopped, true))),
+      );
+      yield* session.update(frame);
+      yield* Effect.yieldNow;
+      expect((yield* session.display(frame, rect))?.status).toBe("Calculating");
+      yield* session.update({ ...refresh, targets: [] });
+      expect(yield* Ref.get(stopped)).toBe(true);
+      expect((yield* session.display(frame, rect))?.route.path).toHaveLength(0);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(memoryFiles(new Map()), noNetwork)),
+    ),
+  ));
+
 test("a new plan interrupts its predecessor, and closing the scope stops the last job", async () => {
   const input = {
     config: defaultConfig,
@@ -59,7 +159,7 @@ test("a new plan interrupts its predecessor, and closing the scope stops the las
           yield* search.start(input);
           yield* Effect.yieldNow;
           expect(yield* Ref.get(count)).toBe(1);
-          expect((yield* search.read).running).toBe(true);
+          expect((yield* search.read).phase).toBe("Running");
         }),
       );
       return yield* Ref.get(count);

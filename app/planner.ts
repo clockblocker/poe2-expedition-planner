@@ -1,3 +1,4 @@
+import { Equal } from "effect";
 import type { Frame, Point } from "./contract";
 import type { Config } from "./config";
 import { offers, type Prices } from "./prices";
@@ -22,14 +23,14 @@ function matches(patterns: readonly string[], mod: string) {
   return patterns.some((p) => mod.includes(p.toLowerCase()));
 }
 function modifiers(all: string[], rules: Config["rules"]) {
-  let mm = 1,
-    mi = 0,
-    cm = 1,
-    ci = 0,
-    dup = 1;
+  let monsterMultiplier = 1,
+    monsterIncrease = 0,
+    chestMultiplier = 1,
+    chestIncrease = 0,
+    eliteCopies = 1;
   for (const m of all) {
     if (m.includes("elitesduplicated")) {
-      dup *= 2;
+      eliteCopies *= 2;
       continue;
     }
     if (
@@ -46,16 +47,22 @@ function modifiers(all: string[], rules: Config["rules"]) {
       const chest = m.includes("chest"),
         monster = m.includes("monster") || m.includes("elite");
       if (monster || (!chest && r.monsters)) {
-        mm *= r.multiply;
-        mi += r.increase;
+        monsterMultiplier *= r.multiply;
+        monsterIncrease += r.increase;
       }
       if (chest || (!monster && r.chests)) {
-        cm *= r.multiply;
-        ci += r.increase;
+        chestMultiplier *= r.multiply;
+        chestIncrease += r.increase;
       }
     }
   }
-  return { mm, mi, cm, ci, dup };
+  return {
+    monsterMultiplier,
+    monsterIncrease,
+    chestMultiplier,
+    chestIncrease,
+    eliteCopies,
+  };
 }
 
 export function prepare(f: Frame, c: Config, prices: Prices) {
@@ -111,11 +118,11 @@ function init(m: Model) {
   return {
     ...empty(),
     hit: new Uint8Array(m.buffs.length + m.targets.length),
-    mm: 1,
-    mi: 0,
-    cm: 1,
-    ci: 0,
-    dup: 1,
+    monsterMultiplier: 1,
+    monsterIncrease: 0,
+    chestMultiplier: 1,
+    chestIncrease: 0,
+    eliteCopies: 1,
     rank: 0,
   };
 }
@@ -138,10 +145,12 @@ function targetValue(target: Model["targets"][number], state: State) {
   const { type, value } = target;
   if (type === "monolith") return value;
   if (["runic", "boss", "cave", "normal"].includes(type)) {
-    const copies = type === "normal" ? 1 : state.dup;
-    return value * (state.mm * (1 + state.mi) * copies);
+    const copies = type === "normal" ? 1 : state.eliteCopies;
+    return (
+      value * (state.monsterMultiplier * (1 + state.monsterIncrease) * copies)
+    );
   }
-  return value * (state.cm * (1 + state.ci));
+  return value * (state.chestMultiplier * (1 + state.chestIncrease));
 }
 
 function canPlace(m: Model, g: Grid, s: State, p: Point) {
@@ -181,11 +190,11 @@ function extend(m: Model, g: Grid, s: State, p: Point) {
     }
     if (s.hit[i] || d > r2) continue;
     n.hit[i] = 1;
-    n.mm *= b.mm;
-    n.mi += b.mi;
-    n.cm *= b.cm;
-    n.ci += b.ci;
-    n.dup *= b.dup;
+    n.monsterMultiplier *= b.monsterMultiplier;
+    n.monsterIncrease += b.monsterIncrease;
+    n.chestMultiplier *= b.chestMultiplier;
+    n.chestIncrease += b.chestIncrease;
+    n.eliteCopies *= b.eliteCopies;
   }
   let potential = 0;
   for (let j = 0; j < m.targets.length; j++) {
@@ -310,15 +319,46 @@ export function solve(m: Model, g: Grid, c: Config): Route {
 
 export function invalidatesRoute(previous: Model, next: Model) {
   return (
-    (!next.started && next.count !== previous.count) ||
+    (!next.started && (previous.started || next.count !== previous.count)) ||
     next.radius !== previous.radius ||
     next.range !== previous.range ||
-    d2(next.start, previous.start) > 1 ||
-    next.hazards.some(
-      (h) =>
-        !previous.hazards.some(
-          (old) => d2(old.p, h.p) < 0.01 && old.reason === h.reason,
-        ),
-    )
+    !Equal.equals(previous.start, next.start) ||
+    !Equal.equals(previous.hazards, next.hazards) ||
+    !Equal.equals(previous.buffs, next.buffs) ||
+    !Equal.equals(previous.targets, next.targets) ||
+    !Equal.equals(previous.rewards, next.rewards)
   );
+}
+
+const placementTolerance = 5;
+
+// Entity traversal order need not match placement order. Match only a prefix,
+// consuming each explosive once, and recheck reach and score from actual points.
+export function followRoute(
+  model: Model,
+  grid: Grid,
+  route: Route,
+  placed: readonly Point[],
+): Route {
+  if (
+    !placed.length ||
+    placed.length > route.path.length ||
+    (model.count >= 0 && route.path.length - placed.length > model.count)
+  )
+    return empty();
+  const unused = [...placed];
+  const path = [...route.path];
+  for (let i = 0; i < placed.length; i++) {
+    let closest = 0;
+    for (let j = 1; j < unused.length; j++)
+      if (d2(path[i], unused[j]) < d2(path[i], unused[closest])) closest = j;
+    if (d2(path[i], unused[closest]) > placementTolerance ** 2) return empty();
+    path[i] = unused.splice(closest, 1)[0];
+  }
+  const checked = evaluate(
+    { ...model, started: false, count: path.length },
+    grid,
+    path,
+  );
+  return checked.path.length ? { ...checked, path } : empty();
 }

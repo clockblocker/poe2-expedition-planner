@@ -28,7 +28,13 @@ const runWorker = (input: SearchInput) =>
     (worker) => Effect.sync(() => worker.terminate()),
   );
 
-const idle = () => ({ route: empty(), note: "", running: false });
+type SearchState = {
+  phase: "Idle" | "Running" | "Solved";
+  route: Route;
+  note: string;
+};
+const idle = (): SearchState => ({ route: empty(), note: "", phase: "Idle" });
+export type Solver = typeof runWorker;
 export const makeSearch = (solve = runWorker) =>
   Effect.gen(function* () {
     const job = yield* FiberHandle.make();
@@ -38,16 +44,19 @@ export const makeSearch = (solve = runWorker) =>
     );
     const start = Effect.fn("startSearch")(function* (input: SearchInput) {
       yield* FiberHandle.clear(job);
-      yield* Ref.set(result, { ...idle(), running: true });
+      yield* Ref.set(result, {
+        ...idle(),
+        phase: "Running",
+      } satisfies SearchState);
       yield* FiberHandle.run(
         job,
         solve(input).pipe(
           Effect.tapError((error) => Effect.logError("Search failed", error)),
           Effect.match({
             onFailure: () => ({ ...idle(), note: "Search failed" }),
-            onSuccess: (route) => ({
+            onSuccess: (route): SearchState => ({
               route,
-              running: false,
+              phase: "Solved",
               note: route.path.length ? "Route ready" : "No valid targets",
             }),
           }),

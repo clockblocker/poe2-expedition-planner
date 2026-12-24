@@ -1,10 +1,17 @@
-import { Effect, Equal } from "effect";
+import { Effect } from "effect";
 import type { Frame } from "./contract";
 import { defaultConfig, loadConfig, type Config } from "./config";
 import { demoBook, makeMarket, type Book } from "./market";
-import { invalidatesRoute, prepare, type Grid, type Model } from "./planner";
+import {
+  followRoute,
+  invalidatesRoute,
+  prepare,
+  type Grid,
+  type Model,
+  type Route,
+} from "./planner";
 import { key } from "./prices";
-import { makeSearch } from "./search";
+import { makeSearch, type Solver } from "./search";
 import { visible, type Display } from "./screen";
 
 function blockedReason(model: Model, grid: Grid) {
@@ -24,16 +31,22 @@ function encounter(frame: Frame, config: Config, book: Book) {
 
 const emptyGrid = (): Grid => ({ pitch: 0, cells: new Uint8Array() });
 
+type Encounter = {
+  model: Model;
+  unit: number;
+  placed: Frame["placed"];
+  progress?: Route;
+};
+
 // Only the frame loop mutates encounter state. The market and worker publish snapshots.
-export const makeSession = (demo: boolean) =>
+export const makeSession = (demo: boolean, solve?: Solver) =>
   Effect.gen(function* () {
     const market = yield* makeMarket;
-    const search = yield* makeSearch();
+    const search = yield* makeSearch(solve);
     let config = demo ? defaultConfig : yield* loadConfig;
     let area = "";
     let grid = emptyGrid();
-    let model: Model | undefined;
-    let state: Frame | undefined;
+    let active: Encounter | undefined;
     let book = demoBook;
     let autoPlan = demo;
 
@@ -42,7 +55,7 @@ export const makeSession = (demo: boolean) =>
       yield* search.clear;
       yield* market.reset;
       config = next;
-      model = undefined;
+      active = undefined;
       return true;
     }).pipe(
       Effect.catch((error) =>
@@ -55,6 +68,7 @@ export const makeSession = (demo: boolean) =>
     );
 
     const plan = Effect.gen(function* () {
+      const model = active?.model;
       if (model && !blockedReason(model, grid))
         yield* search.start({ model, grid, config });
     });
@@ -62,18 +76,20 @@ export const makeSession = (demo: boolean) =>
     const reconcile = Effect.fnUntraced(function* (
       previous: Model,
       next: Model,
+      placed: Frame["placed"],
+      replacedGrid: boolean,
     ) {
-      const { running, route } = yield* search.read;
-      if (invalidatesRoute(previous, next) || (next.started && running)) {
-        yield* search.clear;
-      } else if (
-        !next.started &&
-        (running || route.path.length) &&
-        !Equal.equals(previous.rewards, next.rewards)
-      ) {
-        yield* search.clear;
-        yield* search.note("Rewards changed - press F5");
+      const { phase, route } = yield* search.read;
+      if (phase === "Idle") return;
+      if (!replacedGrid && !invalidatesRoute(previous, next)) {
+        if (!next.started) return;
+        if (phase === "Solved") {
+          const progress = followRoute(next, grid, route, placed);
+          if (progress.path.length) return progress;
+        }
       }
+      yield* search.clear;
+      if (!next.started) yield* search.note("Encounter changed - press F5");
     });
 
     const update = Effect.fnUntraced(function* (frame: Frame) {
@@ -81,11 +97,10 @@ export const makeSession = (demo: boolean) =>
       if (area !== id) {
         area = id;
         grid = emptyGrid();
-        model = undefined;
+        active = undefined;
         yield* search.clear;
       }
       if (!frame.updated) return;
-      state = frame;
       if (frame.terrain.length)
         grid = { pitch: frame.pitch, cells: frame.terrain };
       if (!demo) {
@@ -96,13 +111,25 @@ export const makeSession = (demo: boolean) =>
         book = yield* market.read;
       }
       if (!frame.active) {
-        if (model) yield* search.clear;
-        model = undefined;
+        if (active) yield* search.clear;
+        active = undefined;
         return;
       }
-      const next = encounter(frame, config, book);
-      if (model) yield* reconcile(model, next);
-      model = next;
+      const model = encounter(frame, config, book);
+      const progress = active
+        ? yield* reconcile(
+            active.model,
+            model,
+            frame.placed,
+            frame.terrain.length > 0,
+          )
+        : undefined;
+      active = {
+        model,
+        unit: frame.world_scale,
+        placed: frame.placed,
+        progress,
+      };
       if (autoPlan) {
         autoPlan = false;
         yield* plan;
@@ -111,26 +138,28 @@ export const makeSession = (demo: boolean) =>
 
     const display = Effect.fnUntraced(function* (
       frame: Frame,
-      rect: Display["bounds"],
+      rect: Display["bounds"] | null,
     ) {
-      if (!model || !state || !visible(frame, rect)) return null;
-      const { route, running, note } = yield* search.read;
+      if (!active || !visible(frame, rect)) return null;
+      const { model, unit, placed, progress } = active;
+      const { route, phase, note } = yield* search.read;
       return {
         bounds: rect,
         view: frame.view,
-        unit: state.world_scale,
+        unit,
         remaining: model.count,
         radius: model.radius,
         range: model.range,
         start: model.start,
-        route,
-        placed: state.placed,
+        route: phase === "Solved" && progress ? progress : route,
+        placed,
         rewards: model.rewards,
         hazards: model.hazards,
         demo,
-        status: running
-          ? "Calculating"
-          : blockedReason(model, grid) || note || "Ready",
+        status:
+          phase === "Running"
+            ? "Calculating"
+            : blockedReason(model, grid) || note || "Ready",
         market: [book.league, book.status].join(" / "),
       } satisfies Display;
     });
