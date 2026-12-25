@@ -25,12 +25,15 @@ export const Config = S.Struct({
   range: distance,
   seconds: bounded(0.05, 30),
   beam: S.Int.check(S.isBetween({ minimum: 1, maximum: 200 })),
+  rareCurrencyMinSamples: S.optional(
+    S.Int.check(S.isBetween({ minimum: 1, maximum: 10000 })),
+  ),
   weights: S.Record(S.String, bounded(0, 100000)),
   rules: S.Array(S.Union([hazard, buff])),
 }).check(
   S.makeFilter(({ weights }) => {
     const missing = Object.keys(defaults.weights).find(
-      (name) => weights[name] === undefined,
+      (name) => name !== "rareCurrency" && weights[name] === undefined,
     );
     return missing === undefined || "Missing weight " + missing;
   }),
@@ -39,3 +42,5 @@ export const Config = S.Struct({
 export type Config = typeof Config.Type;
 export const validate = S.decodeUnknownEffect(Config);
 export const defaultConfig: Config = defaults;
+export const minChestSamples = (config: Config) =>
+  config.rareCurrencyMinSamples ?? defaults.rareCurrencyMinSamples;

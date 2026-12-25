@@ -90,7 +90,7 @@ const run = Effect.gen(function* () {
 
     const display = yield* session.display(frame, rect);
     if (yield* publish(display)) return;
-    yield* Effect.sleep(frame.active ? 15 : 150);
+    yield* Effect.sleep(frame.active ? 15 : frame.chests.length ? 100 : 150);
   }
 });
 

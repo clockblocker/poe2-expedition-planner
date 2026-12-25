@@ -23,6 +23,19 @@ struct Station {
   int index{-1}, slot{-1}, holes{};
   bool unique{};
 };
+struct Chest {
+  uint32_t id{};
+  Point p;
+  std::string kind;
+  int rarity{};
+  bool opened{};
+};
+struct Drop {
+  uint32_t id{};
+  Point p;
+  std::string name;
+  int count{1};
+};
 struct View {
   std::vector<float> camera;
   Point player;
@@ -44,6 +57,8 @@ struct Frame {
   std::vector<Target> targets;
   std::vector<Relic> relics;
   std::vector<Station> stations;
+  std::vector<Chest> chests;
+  std::vector<Drop> drops;
   int pitch{};
   std::vector<std::byte> terrain;
 };

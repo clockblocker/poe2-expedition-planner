@@ -69,7 +69,11 @@ export const makeFrameReader = (demo: boolean) =>
       if (frame.version !== 1)
         return yield* new IncompatibleReader({ version: frame.version });
       if (frame.updated) {
-        const interval = frame.pid || demo ? 250 : 2000;
+        const interval = frame.chests.length
+          ? 120
+          : frame.pid || demo
+            ? 250
+            : 2000;
         next = (yield* Clock.currentTimeMillis) + interval;
       }
       return frame;

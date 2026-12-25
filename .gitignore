@@ -1,6 +1,7 @@
 /build/
 /node_modules/
 /prices-cache*.json
+/chest-samples*.json
 /settings.json
 **/bin/
 **/obj/

@@ -106,6 +106,44 @@ test("matching a nearby placement still requires enough explosives and a reachab
   expect(followRoute(started, grid, route, []).path).toHaveLength(0);
 });
 
+test("rare currency chest markers use empirical EV once sample threshold is met", () => {
+  const f = {
+    ...encounter,
+    remaining: 2,
+    relics: [],
+    targets: [{ p: p(140), marker: "RewardChestCurrencyRare" }],
+  };
+  const collecting = prepare(f, config, {}, {
+    samples: 10,
+    minSamples: 30,
+    ready: false,
+    ex: 18,
+  });
+  expect(evaluate(collecting, grid, [p(140)]).ex).toBe(0);
+  expect(evaluate(collecting, grid, [p(140)]).score).toBe(
+    config.weights.rareCurrency,
+  );
+
+  const ready = prepare(f, config, {}, {
+    samples: 30,
+    minSamples: 30,
+    ready: true,
+    ex: 18,
+  });
+  const route = evaluate(ready, grid, [p(140)]);
+  expect(route.ex).toBe(18);
+  expect(route.score).toBeCloseTo(config.weights.monolith * 18);
+});
+
+test("settings remain compatible with older files missing rareCurrency options", async () => {
+  const { rareCurrency: _, ...legacyWeights } = defaultConfig.weights;
+  const { rareCurrencyMinSamples: __, ...legacy } = defaultConfig;
+  const decoded = await Effect.runPromise(
+    validate({ ...legacy, weights: legacyWeights }),
+  );
+  expect(decoded.rareCurrencyMinSamples).toBeUndefined();
+});
+
 test("new danger invalidates a plan while ordinary placement keeps it visible", () => {
   expect(invalidatesRoute(model, { ...model, started: true, count: 1 })).toBe(
     false,

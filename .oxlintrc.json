@@ -21,6 +21,8 @@
         "app/backend/platform/reader.ts",
         "app/backend/main.ts",
         "app/market/quotes.ts",
+        "app/market/chests.ts",
+        "app/market/chests.test.ts",
         "ninja/client.test.ts",
         "app/backend/platform/settings.ts",
         "app/backend/session.test.ts",

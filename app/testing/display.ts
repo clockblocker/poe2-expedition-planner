@@ -22,5 +22,6 @@ export const display: Display = {
   placed: [],
   rewards: [],
   hazards: [],
+  rareChest: { samples: 0, minSamples: 30, ready: false, ex: 0 },
   demo: true,
 };

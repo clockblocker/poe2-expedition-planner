@@ -34,6 +34,12 @@ export const Display = S.Struct({
   placed: frame.placed,
   rewards: S.Array(S.Struct({ p: point, offers: S.Array(offer) })),
   hazards: S.Array(S.Struct({ p: point, reason: S.String })),
+  rareChest: S.Struct({
+    samples: S.Int,
+    minSamples: S.Int,
+    ready: S.Boolean,
+    ex: S.Finite,
+  }),
   demo: S.Boolean,
 });
 export type Display = typeof Display.Type;

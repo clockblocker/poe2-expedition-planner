@@ -167,7 +167,11 @@ function Overlay(props: Scene) {
         <section>
           <strong>{d.status}</strong>
           <div className="value">{d.route.ex > 0 ? ex(d.route.ex) : "—"}</div>
-          <small>Best available rewards on route</small>
+          <small>
+            {d.rareChest.ready
+              ? "Monoliths + est. rare currency chests"
+              : "Best available rewards on route"}
+          </small>
           <div className="stats">
             {[
               ["Explosives", d.remaining < 0 ? "?" : d.remaining],
@@ -180,6 +184,16 @@ function Overlay(props: Scene) {
               </div>
             ))}
           </div>
+          {!d.demo && (
+            <small className="samples">
+              {d.rareChest.ready
+                ? `Rare currency chest EV: ${ex(d.rareChest.ex)} (n=${d.rareChest.samples})`
+                : `Rare currency chests: ${d.rareChest.samples}/${d.rareChest.minSamples}` +
+                  (d.rareChest.samples > 0
+                    ? ` · ${ex(d.rareChest.ex)} avg`
+                    : "")}
+            </small>
+          )}
         </section>
         {ranked.length > 0 && (
           <section>

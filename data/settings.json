@@ -7,9 +7,11 @@
   "range": 0,
   "beam": 36,
   "seconds": 5,
+  "rareCurrencyMinSamples": 30,
   "weights": {
     "runic": 3,
     "normal": 0.2,
+    "rareCurrency": 4,
     "currency": 2,
     "maps": 1.2,
     "league": 2,

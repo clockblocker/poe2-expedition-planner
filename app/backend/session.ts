@@ -1,8 +1,13 @@
 import { Effect } from "effect";
-import { defaultConfig, type Config } from "../contracts/config";
+import {
+  defaultConfig,
+  minChestSamples,
+  type Config,
+} from "../contracts/config";
 import type { Display } from "../contracts/display";
 import type { Frame } from "../contracts/frame";
-import { key } from "../market/prices";
+import { makeChestTracker, type RareChestStats } from "../market/chests";
+import { key, type Prices } from "../market/prices";
 import { demoBook, makeMarket, type Book } from "../market/quotes";
 import { prepare, type Model } from "../planner/model";
 import { followRoute, invalidatesRoute } from "../planner/progress";
@@ -29,11 +34,26 @@ function blockedReason(model: Model, grid: Grid) {
   return "";
 }
 
-function encounter(frame: Frame, config: Config, book: Book) {
+function currencyPrices(config: Config, book: Book): Prices {
+  const prices = { ...book.currency };
+  const hasMarket = Object.keys(prices).length > 0;
+  for (const [name, value] of Object.entries(config.prices)) {
+    const k = key(name);
+    if (!hasMarket || k in prices) prices[k] = value;
+  }
+  return prices;
+}
+
+function encounter(
+  frame: Frame,
+  config: Config,
+  book: Book,
+  rareChest: RareChestStats,
+) {
   const prices = { ...book.prices };
   for (const [name, value] of Object.entries(config.prices))
     prices[key(name)] = value;
-  return prepare(frame, config, prices);
+  return prepare(frame, config, prices, rareChest);
 }
 
 const emptyGrid = (): Grid => ({ pitch: 0, cells: new Uint8Array() });
@@ -49,6 +69,7 @@ type Encounter = {
 export const makeSession = (demo: boolean, solve?: Solver) =>
   Effect.gen(function* () {
     const market = yield* makeMarket;
+    const chests = yield* makeChestTracker(demo);
     const search = yield* makeSearch(solve);
     let config = demo ? defaultConfig : yield* loadConfig;
     let area = "";
@@ -117,12 +138,15 @@ export const makeSession = (demo: boolean, solve?: Solver) =>
         );
         book = yield* market.read;
       }
+      const currency = currencyPrices(config, book);
+      yield* chests.observe(frame, currency);
       if (!frame.active) {
         if (active) yield* search.clear;
         active = undefined;
         return;
       }
-      const model = encounter(frame, config, book);
+      const rareChest = chests.stats(currency, minChestSamples(config));
+      const model = encounter(frame, config, book, rareChest);
       const progress = active
         ? yield* reconcile(
             active.model,
@@ -162,6 +186,10 @@ export const makeSession = (demo: boolean, solve?: Solver) =>
         placed,
         rewards: model.rewards,
         hazards: model.hazards,
+        rareChest: chests.stats(
+          currencyPrices(config, book),
+          minChestSamples(config),
+        ),
         demo,
         status:
           phase === "Running"

@@ -1,10 +1,12 @@
 import type { Config } from "../contracts/config";
 import type { Frame, Point } from "../contracts/frame";
+import type { RareChestStats } from "../market/chests";
 import { offers, type Prices } from "../market/prices";
 
 const categories: Record<string, string> = {
   elitemarker: "runic",
   monstermarker: "normal",
+  chestcurrencyrare: "rareCurrency",
   chestcurrency: "currency",
   chestmaps: "maps",
   chestunique: "unique",
@@ -63,7 +65,12 @@ function modifiers(all: string[], rules: Config["rules"]) {
   };
 }
 
-export function prepare(f: Frame, c: Config, prices: Prices) {
+export function prepare(
+  f: Frame,
+  c: Config,
+  prices: Prices,
+  rareChest?: RareChestStats,
+) {
   const hazards: { p: Point; reason: string }[] = [];
   const buffs = f.relics.map(({ p, mods }) => {
     const all = mods.map((s) => s.toLowerCase());
@@ -74,9 +81,17 @@ export function prepare(f: Frame, c: Config, prices: Prices) {
       hazards.push({ p, reason: danger?.label ?? "Unresolved remnant" });
     return { p, ...modifiers(all, c.rules) };
   });
+  const rareEv = rareChest?.ready ? rareChest.ex : 0;
   const targets = f.targets.flatMap(({ p, marker }) => {
     const type = kind(marker);
-    return type ? [{ p, type, value: c.weights[type], ex: 0 }] : [];
+    if (!type) return [];
+    if (type === "rareCurrency" && rareEv > 0)
+      return [{ p, type, value: c.weights.monolith * rareEv, ex: rareEv }];
+    const value =
+      type === "rareCurrency"
+        ? (c.weights.rareCurrency ?? c.weights.currency)
+        : c.weights[type];
+    return [{ p, type, value, ex: 0 }];
   });
   const rewards = f.stations.map((st) => {
     const choices = offers(st, f.level, prices);

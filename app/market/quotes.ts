@@ -20,6 +20,7 @@ export interface Book {
   league: string;
   status: string;
   prices: Prices;
+  currency: Prices;
 }
 const Price = S.Finite.check(S.isGreaterThanOrEqualTo(0));
 class MissingExchangeRate extends Data.TaggedError("MissingExchangeRate")<{
@@ -82,6 +83,7 @@ const emptyBook = (league: string, status: string): Book => ({
   league,
   status,
   prices: {},
+  currency: {},
 });
 
 const cached = Effect.fn("cached")(function* (league: string) {
@@ -126,7 +128,11 @@ function snapshot(
   const prices: Prices = {};
   for (const batch of sorted) Object.assign(prices, batch.prices);
   if (sorted.length) prices["exalted orb"] = 1;
-  return { league, status, prices };
+  const currencyBatch = batches.get(Exchange.Currency);
+  const currency: Prices = currencyBatch
+    ? { ...currencyBatch.prices, "exalted orb": 1 }
+    : {};
+  return { league, status, prices, currency };
 }
 
 const poll = Effect.fn("pollPrices")(function* (
@@ -241,4 +247,9 @@ export const demoBook: Book = {
   league: "Demo",
   status: "Sample prices",
   prices: { "perfect jeweller's orb": 222, "divine orb": 15 },
+  currency: {
+    "perfect jeweller's orb": 222,
+    "divine orb": 15,
+    "exalted orb": 1,
+  },
 };

@@ -5,3 +5,5 @@ export type Frame = typeof ReadFrameSuccess.Type;
 export type Point = Frame["detonator"];
 export type View = Frame["view"];
 export type Station = Frame["stations"][number];
+export type Chest = Frame["chests"][number];
+export type Drop = Frame["drops"][number];

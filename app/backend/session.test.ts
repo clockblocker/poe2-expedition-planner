@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Effect, Layer, Logger, Ref, Schema } from "effect";
 import { HttpClient } from "effect/http";
+import { TestClock } from "effect/testing";
 import { defaultConfig } from "../contracts/config";
 import { solve } from "../planner/solver";
 import { memoryFiles } from "../testing/files";
@@ -147,6 +148,89 @@ test("bad settings keep the current encounter, a reload uses the existing grid, 
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(memoryFiles(files), noNetwork, Logger.layer([])),
+      ),
+    ),
+  );
+});
+
+test("post-detonation rare currency chest drops feed into subsequent route EV once threshold is met", async () => {
+  const files = new Map<string, string>();
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1000);
+      files.set(
+        "settings.json",
+        yield* encode({
+          ...defaultConfig,
+          online: false,
+          rareCurrencyMinSamples: 1,
+          prices: { "chaos orb": 15 },
+        }),
+      );
+      const session = yield* makeSession(false, ({ model, grid, config }) =>
+        Effect.sync(() => solve(model, grid, config)),
+      );
+      const chest = {
+        id: 50,
+        p: { x: 140, y: 100, z: 0 },
+        kind: "Currency2Logbook",
+        rarity: 2,
+        opened: false,
+      };
+      // Post-detonation frames have active: false, yet still record opened rare currency chests.
+      yield* session.update({
+        ...refresh,
+        active: false,
+        chests: [chest],
+        drops: [],
+      });
+      yield* TestClock.adjust("1 second");
+      yield* session.update({
+        ...refresh,
+        active: false,
+        chests: [{ ...chest, opened: true }],
+        drops: [
+          {
+            id: 7,
+            p: { x: 142, y: 100, z: 0 },
+            name: "Chaos Orb",
+            count: 2,
+          },
+        ],
+      });
+      yield* TestClock.adjust("3 seconds");
+      yield* session.update({ ...refresh, active: false, chests: [], drops: [] });
+
+      // Next encounter includes a rare currency chest marker and should price it at 30 ex.
+      const nextEncounter = {
+        ...frame,
+        area: frame.area + 1,
+        relics: [],
+        stations: [],
+        targets: [
+          { p: { x: 140, y: 100, z: 0 }, marker: "RewardChestCurrencyRare" },
+        ],
+      };
+      yield* session.update(nextEncounter);
+      yield* session.plan;
+      yield* Effect.yieldNow;
+      const view = yield* session.display(nextEncounter, rect);
+      expect(view?.rareChest).toEqual({
+        samples: 1,
+        minSamples: 1,
+        ready: true,
+        ex: 30,
+      });
+      expect(view?.route.ex).toBe(30);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          memoryFiles(files),
+          noNetwork,
+          TestClock.layer(),
+          Logger.layer([]),
+        ),
       ),
     ),
   );

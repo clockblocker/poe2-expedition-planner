@@ -30,6 +30,12 @@ struct Reader::Impl {
   Encounter encounter;
   std::map<Addr, int> maps;
   std::map<Addr, std::pair<uint32_t, std::string>> metadata;
+  struct CachedDrop {
+    bool currency{};
+    Drop drop;
+  };
+  std::map<uint32_t, CachedDrop> dropped;
+  bool has_chests{};
   bool sent_grid{};
   Addr awake_offset = 0x750;
   Clock::time_point retry{};
@@ -117,6 +123,8 @@ struct Reader::Impl {
             awake_offset = 0x750;
             encounter = {};
             metadata.clear();
+            dropped.clear();
+            has_chests = false;
             sent_grid = false;
             maps.clear();
           }
@@ -398,21 +406,91 @@ struct Reader::Impl {
     }
     return {};
   }
-  void entity(Addr e, uint32_t id, Frame &f) {
+  bool position(Addr e, Point &p) const {
+    if (auto renderPtr = component(e, "Render");
+        renderPtr && copy(renderPtr + 0x138, &p, sizeof p) &&
+        p.x > 0 && p.x < 2000000 && p.y > 0 && p.y < 2000000 &&
+        std::isfinite(p.z)) {
+      p.x /= unit;
+      p.y /= unit;
+      return true;
+    }
+    if (auto posPtr = component(e, "Positioned")) {
+      float world[2]{};
+      if (copy(posPtr + 0x4b4, world, sizeof world) && world[0] > 0 &&
+          world[0] < 2000000 && world[1] > 0 && world[1] < 2000000) {
+        p = {world[0] / unit, world[1] / unit, 0};
+        return true;
+      }
+      int32_t grid[2]{};
+      if (copy(posPtr + 0x44c, grid, sizeof grid) && grid[0] > 0 &&
+          grid[0] < 200000 && grid[1] > 0 && grid[1] < 200000) {
+        p = {float(grid[0]), float(grid[1]), 0};
+        return true;
+      }
+    }
+    return false;
+  }
+  bool read_drop(Addr e, uint32_t id, Drop &out) {
+    if (auto it = dropped.find(id); it != dropped.end()) {
+      if (!it->second.currency)
+        return false;
+      out = it->second.drop;
+      return true;
+    }
+    auto wi = component(e, "WorldItem");
+    Addr inner = wi ? ptr(wi + 0x28) : 0;
+    if (!inner)
+      return false;
+    auto innerMeta = meta(inner);
+    if (!innerMeta.starts_with("Metadata/Items/Currency/") ||
+        innerMeta == "Metadata/Items/Currency/GoldCoin") {
+      dropped[id] = {false, {}};
+      return false;
+    }
+    auto base = component(inner, "Base");
+    auto name = base ? wide(ptr(ptr(base + 0x10) + 0x30), 64) : std::string{};
+    if (name.empty())
+      return false;
+    Point p;
+    if (!position(e, p))
+      return false;
+    int count = 1;
+    if (auto stack = component(inner, "Stack"))
+      count = std::clamp(get<int>(stack + 0x18, 1), 1, 100000);
+    out = {id, p, std::move(name), count};
+    dropped[id] = {true, out};
+    return true;
+  }
+  void entity(Addr e, uint32_t id, Frame &f,
+              std::vector<std::pair<Addr, uint32_t>> &worldItems) {
     auto &entry = metadata[e];
     if (entry.first != id || entry.second.empty())
       entry = {id, meta(e)};
     const auto &s = entry.second;
+    if (s == "Metadata/MiscellaneousObjects/WorldItem") {
+      worldItems.emplace_back(e, id);
+      return;
+    }
     if (!s.contains("Expedition"))
       return;
-    auto renderPtr = component(e, "Render");
     Point p;
-    if (!copy(renderPtr + 0x138, &p, sizeof p) ||
-        !(p.x > 0 && p.x < 2000000 && p.y > 0 && p.y < 2000000 &&
-          std::isfinite(p.z)))
+    if (!position(e, p))
       return;
-    p.x /= unit;
-    p.y /= unit;
+    if ((s.contains("/LeaguesExpedition/") ||
+         s.contains("/LeagueExpedition")) &&
+        !s.ends_with("/GenericShatterable")) {
+      if (auto ch = component(e, "Chest")) {
+        has_chests = true;
+        auto omp = component(e, "ObjectMagicProperties");
+        int rarity = omp ? get<int>(omp + 0x144) : 0;
+        bool opened = get<uint8_t>(ch + 0x168) != 0;
+        auto slash = s.rfind('/');
+        std::string kind = slash == std::string::npos ? s : s.substr(slash + 1);
+        f.chests.push_back({id, p, std::move(kind), rarity, opened});
+        return;
+      }
+    }
     auto complete = [&] {
       return get<int>(component(e, "MinimapIcon") + 16) != 0;
     };
@@ -434,10 +512,14 @@ struct Reader::Impl {
         encounter.rewards[id] = *station;
     } else if (!encounter.targets.contains(id)) {
       std::string k;
-      if (s.ends_with("/ExpeditionMarker"))
-        k = meta(ptr(component(e, "Animated") + 0x288));
-      else if (s.contains("ExpeditionSubareaEntrance") ||
-               s.contains("ExpeditionChamber"))
+      if (s.ends_with("/ExpeditionMarker")) {
+        auto mm = component(e, "MinimapIcon");
+        auto icon = mm ? wide(ptr(ptr(mm + 0x20)), 64) : std::string{};
+        k = icon == "RewardChestCurrencyRare"
+                ? icon
+                : meta(ptr(component(e, "Animated") + 0x288));
+      } else if (s.contains("ExpeditionSubareaEntrance") ||
+                 s.contains("ExpeditionChamber"))
         k = "cave";
       else if (s.contains("ExpeditionBossDispenser"))
         k = "boss";
@@ -478,6 +560,7 @@ struct Reader::Impl {
       return false;
     std::vector<Addr> stack{ptr(head + 8)};
     std::unordered_set<Addr> seen;
+    std::vector<std::pair<Addr, uint32_t>> worldItems;
     bool playerSeen = false;
     while (!stack.empty() && seen.size() < 100000) {
       auto p = stack.back();
@@ -492,11 +575,18 @@ struct Reader::Impl {
       if (n.entity == player)
         playerSeen = true;
       if (valid(n.entity) && n.id < 0x40000000)
-        entity(n.entity, n.id, f);
+        entity(n.entity, n.id, f, worldItems);
     }
     if (!playerSeen || ptr(igs + 0x290) != area ||
         get<uint32_t>(area + 0x8e0) != seq)
       return false;
+    if (has_chests || encounter.found) {
+      for (auto [e, id] : worldItems) {
+        Drop d;
+        if (read_drop(e, id, d))
+          f.drops.push_back(std::move(d));
+      }
+    }
     if (!encounter.active())
       return true;
     read_grid(f);
