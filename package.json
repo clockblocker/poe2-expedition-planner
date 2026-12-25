@@ -14,6 +14,7 @@
     "ninja:check": "bun ninja/codegen/generate.ts --check",
     "ninja:upstream": "bun ninja/codegen/generate.ts --check-upstream",
     "ninja:hover": "bun ninja/codegen/hover.ts",
+    "tablet:regex": "bun tablets/cli.ts",
     "configure": "cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release",
     "native": "bun run configure && cmake --build build --parallel 4 && ctest --test-dir build --output-on-failure",
     "ui": "bun build app/overlay/main.tsx --target=browser --outfile=build/overlay.js --minify",
@@ -22,8 +23,8 @@
     "start": "bun desktop/launch.ts",
     "demo": "bun desktop/launch.ts --demo",
     "smoke": "bun desktop/launch.ts --demo --smoke",
-    "test": "bun test app ninja recipes",
-    "lint": "bun --bun run effect-tsgo oxlint --type-aware --deny-warnings app desktop ninja/codegen ninja/client.test.ts recipes",
+    "test": "bun test app ninja recipes tablets",
+    "lint": "bun --bun run effect-tsgo oxlint --type-aware --deny-warnings app desktop ninja/codegen ninja/client.test.ts recipes tablets",
     "e2e": "bun run recipes:check && bun run ninja:check && bun run build && bun run lint && bun run test && bun run smoke"
   },
   "dependencies": {

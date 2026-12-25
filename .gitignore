@@ -2,6 +2,7 @@
 /node_modules/
 /prices-cache*.json
 /chest-samples*.json
+/tablet-prices*.json
 /settings.json
 **/bin/
 **/obj/
